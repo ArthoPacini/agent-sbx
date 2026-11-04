@@ -34,7 +34,7 @@ The earlier detailed guides are preserved under agents/reference/ and injected a
 
 Agents read the relevant file with their file tool only when needed. These are not AGENTS.md/CLAUDE.md discovery files and the active profile uses no @imports. Reference data may enlarge the kit JSON, but isn't inlined into the instruction prompt. No new image build, agent auth or host mount is needed.
 
-Actual metadata-only owned VMs verified lean parent profile content, exact selected reference hashes, no long reference inlining, and unchanged project instruction files. 109 unit tests cover size budgets, composition/core facts, tier limits and other runtime invariants. No model/credential calls were made to shorten this text.
+Actual metadata-only owned VMs verified lean parent profile content, exact selected reference hashes, no long reference inlining, and unchanged project instruction files. 114 unit tests cover size budgets, composition/core facts, tier limits and other runtime invariants. No model/credential calls were made to shorten this text.
 
 ## Optional behaviour profiles: NEXT, not implemented yet
 

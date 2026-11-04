@@ -1,5 +1,6 @@
 // GUEST ONLY: validate public OAuth placeholder, pin first-party subscription mode.
 import fs from 'node:fs';
+import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 try {
   if(process.platform!=='linux')throw new Error('Guest only');
@@ -7,6 +8,27 @@ try {
   if(!id || !/^[a-f0-9]{32}$/.test(id) ||
      process.env.CLAUDE_CODE_OAUTH_TOKEN!=='sk-ant-oat01-pisb-'+id)
     throw new Error('Unknown token environment');
+  const sessionDir=process.env.PISB_CLAUDE_SESSION_DIR;
+  if(sessionDir){
+    const resolved=path.resolve(sessionDir);
+    const workspace=path.resolve(process.cwd());
+    if(!(resolved===workspace || resolved.startsWith(workspace+path.sep)))
+      throw new Error('Session directory must stay inside the shared project');
+    fs.mkdirSync(resolved,{recursive:true,mode:0o700});fs.chmodSync(resolved,0o700);
+    const config='/home/agent/.claude';
+    if(fs.existsSync(config) && fs.lstatSync(config).isSymbolicLink())
+      throw new Error('Claude config cannot be a symlink');
+    fs.mkdirSync(config,{recursive:true,mode:0o700});
+    const link=path.join(config,'projects');
+    let current;try{current=fs.lstatSync(link);}catch(error){if(error.code!=='ENOENT')throw error;}
+    if(current){
+      if(current.isSymbolicLink()){
+        if(fs.readlinkSync(link)!==resolved)throw new Error('Unexpected Claude session link');
+      }else if(current.isDirectory() && fs.readdirSync(link).length===0){
+        fs.rmdirSync(link);fs.symlinkSync(resolved,link,'dir');
+      }else throw new Error('Claude session path is not launcher-owned');
+    }else fs.symlinkSync(resolved,link,'dir');
+  }
   const env={...process.env,CLAUDE_CONFIG_DIR:'/home/agent/.claude',
     DISABLE_UPDATES:'1',DISABLE_AUTOUPDATER:'1',DISABLE_TELEMETRY:'1',DISABLE_ERROR_REPORTING:'1',
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1',CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST:'1'};

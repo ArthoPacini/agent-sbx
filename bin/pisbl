@@ -19,11 +19,12 @@ TIERS=[('raw','RAW - agents/private Docker foundation'),('base','BASE - small co
        ('full','FULL - documents/data/OCR/media + browser')]
 
 
-def launch_command(root,workspace,tier,profile,version='pinned',native_args=()):
+def launch_command(root,workspace,tier,profile,version='pinned',native_args=(),sessions='persistent'):
     if profile=='chatgpt':profile='codex'
     if tier not in {'raw','base','full'} or profile not in {p[0] for p in PROFILES}:raise ValueError('Invalid launcher selection')
     IMAGES['resolve'](root,tier,version)
-    command=[sys.executable,str(Path(root)/'bin/pisb-run'),'pi',str(workspace),'--tools',tier,'--image-version',version]
+    command=[sys.executable,str(Path(root)/'bin/pisb-run'),'pi',str(workspace),'--tools',tier,
+             '--image-version',version,'--sessions',sessions]
     if profile=='claude':command.extend(['--agent','claude'])
     else:command.extend(['--provider',profile])
     if native_args:command.extend(['--',*native_args])
@@ -78,7 +79,7 @@ def choose(screen,root,workspace,defaults):
             if answer is None:return None
             if answer=='back':step=1;continue
             version='update' if answer==len(cached) else cached[answer]['id']
-            return {'tier':tier,'profile':PROFILES[profile_index][0],'image_version':version}
+            return {'tier':tier,'profile':PROFILES[profile_index][0],'image_version':version,'sessions':'persistent'}
 
 
 def main():
@@ -89,6 +90,7 @@ def main():
     parser.add_argument('--tier',default='base',choices=['raw','base','full'])
     parser.add_argument('--profile',choices=[p[0] for p in PROFILES])
     parser.add_argument('--image-version',default='pinned')
+    parser.add_argument('--sessions',default='persistent',choices=['persistent','off'])
     argv=sys.argv[1:]
     if '--' in argv:
         boundary=argv.index('--');before,native=argv[:boundary],argv[boundary+1:]
@@ -98,7 +100,7 @@ def main():
         defaults=RUNNER['load_defaults'](ROOT)
         workspace=RUNNER['validate_workspace']([args.workspace])
         if args.plan:
-            selected={'tier':args.tier,'profile':args.profile or defaults['provider'],'image_version':args.image_version}
+            selected={'tier':args.tier,'profile':args.profile or defaults['provider'],'image_version':args.image_version,'sessions':args.sessions}
         else:
             if not sys.stdin.isatty() or not sys.stdout.isatty():raise ValueError('Interactive terminal required; use --plan for a no-launch review')
             selected=curses.wrapper(choose,ROOT,workspace,defaults)
@@ -111,7 +113,7 @@ def main():
             if input('Build/test/cache NEW image (minutes/GB), retaining old images? [y/N] ').lower()!='y':
                 print('Cancelled; no build/launch.');return 0
             selected['image_version']=updater['refresh'](ROOT,selected['tier'])['id']
-        command=launch_command(ROOT,workspace,selected['tier'],selected['profile'],selected['image_version'],native)
+        command=launch_command(ROOT,workspace,selected['tier'],selected['profile'],selected['image_version'],native,selected.get('sessions','persistent'))
         if args.plan or args.dry_run:
             print(json.dumps({'selection':selected,'command':command,'sandboxStarted':False,'updated':False},indent=2));return 0
         print('Launching '+selected['tier']+' / '+selected['profile']+' / '+selected['image_version'][:12],flush=True)

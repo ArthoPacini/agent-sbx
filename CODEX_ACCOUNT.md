@@ -55,7 +55,7 @@ The runtime now creates an explicitly FABRICATED OAuth record in the fresh guest
 
 A network-disabled, mountless Docker check against the ACTUAL image verified this path using only fake metadata and a loopback HTTP mock. Native Pi accepted the dummy OAuth facade, decoded the dummy account marker and sent matching headers to the expected path using SSE. The mock deliberately returned 400; no real inference happened. Pi can exit zero even on that mock error, so upcoming real tests MUST inspect response status and assistant stopReason/result, not exit code alone.
 
-Safe report: `.run/checks/codex-mask-image.json`. Seven fake-store broker tests cover bearer/account callbacks, OAuth-only grant selection, mask rejection, immutable sources and SDK/public-ID validation; five additional bootstrap tests cover optional absence, required-pair refusal, unexpected-value refusal, dummy-only records/mode/preservation and symlink refusal. Full suite now **109 PASS**, including native Claude agent routing/rendering/readiness and workspace guards. Both agents use the same verified Pi+Claude image; legacy Pi behaviour preserved.
+Safe report: `.run/checks/codex-mask-image.json`. Seven fake-store broker tests cover bearer/account callbacks, OAuth-only grant selection, mask rejection, immutable sources and SDK/public-ID validation; five additional bootstrap tests cover optional absence, required-pair refusal, unexpected-value refusal, dummy-only records/mode/preservation and symlink refusal. Full suite now **114 PASS**, including native Claude agent routing/rendering/readiness and workspace guards. Both agents use the same verified Pi+Claude image; legacy Pi behaviour preserved.
 
 ## Working runtime and live results
 

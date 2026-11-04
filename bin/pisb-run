@@ -35,6 +35,7 @@ Launcher options (consumed here, NOT forwarded as sbx model features):
   --thinking LEVEL                Pi-only thinking override
   --effort LEVEL                  Claude-only effort override
   --image-version ID              verified cached OS-refresh build (pisbl picker); default pinned
+  --sessions persistent|off       project-local agent sessions across guest removal (default persistent)
   --cpus N --memory SIZE           resource overrides (see defaults.json; shipped 10 / 24g)
   --help                          this help; no sandbox started
 
@@ -112,7 +113,7 @@ def parse_selection(flavor: str, arguments: list[str], defaults: dict) -> dict:
     while index < len(before):
         argument = before[index]
         option, equals, value = argument.partition("=")
-        if option in {"--agent", "--provider", "--tools", "--model", "--thinking", "--effort", "--image-version"}:
+        if option in {"--agent", "--provider", "--tools", "--model", "--thinking", "--effort", "--image-version", "--sessions"}:
             if not equals:
                 index += 1
                 if index >= len(before) or before[index].startswith("-"):
@@ -135,6 +136,9 @@ def parse_selection(flavor: str, arguments: list[str], defaults: dict) -> dict:
             elif not argument.startswith("-"):
                 selection["workspaces"].append(argument)
         index += 1
+    selection['sessions'] = overrides.get('--sessions','persistent')
+    if selection['sessions'] not in {'persistent','off'}:
+        raise ValueError('sessions must be persistent or off')
     selection['image_version'] = overrides.get('--image-version','pinned')
     if selection['image_version'] != 'pinned' and not re.fullmatch(r'[a-f0-9]{32}',selection['image_version']):
         raise ValueError('image-version must be pinned or a verified cached build ID')
@@ -212,6 +216,7 @@ def validate_workspace(paths: list[str], cwd: Path | None = None, home: Path | N
         raise ValueError("project workspace directory does not exist")
     if workspace in {home, Path('/')}:
         raise ValueError("refusing to share HOME or /; cd into a project directory")
+    layout = PATHS['paths'](ROOT)
     protected = [home / '.pi', home / '.pi/agent/auth.json', home / '.claude',
                  home / '.claude/.credentials.json', home / '.claude.json',
                  home / '.claude-docker-config', home / '.claude-docker-config/.claude/.credentials.json',
@@ -222,7 +227,6 @@ def validate_workspace(paths: list[str], cwd: Path | None = None, home: Path | N
                  home / '.docker', home / '.config/sbx', home / 'Library/Keychains',
                  home / 'Library/Application Support/com.docker.sandboxes',
                  Path('/opt/homebrew'), *HOST_BROKER_DEPENDENCIES]
-    layout = PATHS['paths'](ROOT)
     if layout.installed:
         protected.extend([layout.data,layout.state,layout.cache])
     for private in protected:
@@ -305,7 +309,24 @@ def sandbox_options(arguments: list[str], defaults: dict) -> tuple[list[str], in
     return result, cpus, memory
 
 
-def build_command(root: Path, flavor: str, arguments: list[str], defaults: dict) -> list[str]:
+def session_layout(root: Path, workspace: Path, agent: str, enabled: bool = True, create: bool = False):
+    """Project-local sessions survive guest removal without mounting host agent config."""
+    if not enabled:return None
+    if agent not in {'pi','claude'}:raise ValueError('Unknown agent for sessions')
+    workspace = Path(workspace).resolve()
+    project = workspace/'.pisb';base = project/'sessions'/agent
+    if create:
+        for path in (project, project/'sessions', base):
+            if path.is_symlink():raise ValueError('session directories cannot be symlinks')
+            path.mkdir(parents=True, exist_ok=True, mode=0o700);path.chmod(0o700)
+        ignore = project/'.gitignore'
+        if ignore.is_symlink():raise ValueError('session ignore file cannot be a symlink')
+        if not ignore.exists():
+            ignore.write_text('*\n',encoding='utf-8');ignore.chmod(0o600)
+    return {'path':str(base),'guest':str(base),'workspace':str(workspace),'agent':agent}
+
+
+def build_command(root: Path, flavor: str, arguments: list[str], defaults: dict, session=None) -> list[str]:
     selection = parse_selection(flavor, arguments, defaults)
     ensure_supported(selection)
     IMAGES['resolve'](root,selection['toolset'],selection['image_version'])
@@ -314,14 +335,16 @@ def build_command(root: Path, flavor: str, arguments: list[str], defaults: dict)
     command = ["sbx", "run", "--rm", "--name", name, "--cpus", str(cpus), "--memory", memory,
                "--pull", "never", str(PATHS['paths'](root).kits / runtime_kit(selection)), *sandbox_args]
     if selection['agent'] == 'claude':
+        if session:command.extend(['-e', 'PISB_CLAUDE_SESSION_DIR='+session['guest']])
         command.extend(['--', '--model', defaults['claude_model'], '--effort', defaults['claude_effort'],
                         '--permission-mode', 'bypassPermissions', *selection['launcher_pi_args'], *selection['pi_args']])
-        return command
-    if selection['provider'] == 'chatgpt' and not metadata_only(selection):
-        command.extend(['-e', 'PISB_CODEX_REQUIRED=1'])
-    model = defaults[PROVIDER_FIELDS[selection["provider"]]]
-    command.extend(["--", "--model", model, "--thinking", defaults["thinking"],
-                    *selection["launcher_pi_args"], *selection["pi_args"]])
+    else:
+        if selection['provider'] == 'chatgpt' and not metadata_only(selection):
+            command.extend(['-e', 'PISB_CODEX_REQUIRED=1'])
+        if session:command.extend(['-e', 'PI_CODING_AGENT_SESSION_DIR='+session['guest']])
+        model = defaults[PROVIDER_FIELDS[selection["provider"]]]
+        command.extend(["--", "--model", model, "--thinking", defaults["thinking"],
+                        *selection["launcher_pi_args"], *selection["pi_args"]])
     return command
 
 
@@ -336,9 +359,10 @@ def main() -> int:
         selection = parse_selection(flavor, arguments, defaults)
         if selection['help']: print(HELP); return 0
         ensure_supported(selection)
-        validate_workspace(selection['workspaces'])
+        workspace = validate_workspace(selection['workspaces'])
         identifier = require_claude_ready(ROOT, selection) if selection['agent'] == 'claude' else require_chatgpt_ready(ROOT, selection)
-        command = build_command(ROOT, flavor, arguments, defaults)
+        session = session_layout(ROOT, workspace, selection['agent'], selection['sessions'] == 'persistent', create=True)
+        command = build_command(ROOT, flavor, arguments, defaults, session=session)
         if identifier:
             boundary = command.index('--')
             variable = 'PISB_EXPECTED_CLAUDE_ID' if selection['agent'] == 'claude' else 'PISB_EXPECTED_CODEX_ID'
@@ -347,7 +371,8 @@ def main() -> int:
         runpy.run_path(str(ROOT / 'bin/pisb-prepare-kit'))['prepare'](ROOT, agent_flavor, selection['toolset'], selection['image_version'])
         name = command[command.index('--name') + 1]
         cpus = command[command.index('--cpus') + 1]; memory = command[command.index('--memory') + 1]
-        print(f"pisb: disposable {name} ({cpus} CPUs, {memory}); agent={selection['agent']} provider={selection['provider']} tools={selection['toolset']}; guest state is removed on exit.", file=sys.stderr, flush=True)
+        session_note = ('sessions='+session['path']) if session else 'sessions=off'
+        print(f"pisb: disposable {name} ({cpus} CPUs, {memory}); agent={selection['agent']} provider={selection['provider']} tools={selection['toolset']} {session_note}; guest state is removed on exit.", file=sys.stderr, flush=True)
         os.execvp(command[0], command)
     except (OSError, ValueError) as error:
         print(f"pisb-run: {error}", file=sys.stderr); return 1

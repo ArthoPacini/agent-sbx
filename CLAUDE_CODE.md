@@ -41,7 +41,7 @@ Actual successful model/tool tests prove the real proxy/token route; not just au
 - Both fresh 10-CPU/24-GiB auth guests automatically removed. Report .run/checks/claude-auth-live.json. No HTTP debug headers/body or arbitrary errors saved. Native result success is authoritative; exact HTTP request count/status was not instrumented.
 - Fresh-shell PRODUCTION `pisb --agent claude` passed without explicit model/effort overrides. No tools; model returned BOTH verification markers found only in the already loaded parent environment and project CLAUDE.md, proving discovery of both. Project file hash unchanged. Report .run/checks/claude-production-live.json.
 - Production CC, OR and legacy Codex reply regressions + default CC /model legacy availability passed on SAME shared image, all removed. Report .run/checks/selector-live.json.
-- 109 unit tests pass: fake credential/bootstrap checks, agent-specific argument/default/readiness routing, shared-image/distinct-context rendering, workspace protections. Unit tests never authenticate.
+- 114 unit tests pass: fake credential/bootstrap checks, agent-specific argument/default/readiness routing, shared-image/distinct-context rendering, workspace protections. Unit tests never authenticate.
 
 Two production integration findings were fixed in bounded steps:
 

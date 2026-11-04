@@ -5,6 +5,7 @@
 Current source CLI remains usable; activation of existing Stow functions is separate.
 """
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -222,6 +223,83 @@ def install(root,env,source=None,bindir=None,dry_run=False):
             'pathAlreadyConfigured':str(binpath) in env.get('PATH','').split(os.pathsep)}
 
 
+def public_secret_names(root,env):
+    """Exact generated names from PUBLIC local metadata only; no secret values."""
+    layout=PATHS['paths'](root,env=env,mode='xdg');auth=layout.auth;names=set()
+    registry=auth/'custom-placeholders.json'
+    if registry.is_file():
+        try:data=json.loads(registry.read_text())
+        except (OSError,ValueError):data={}
+        name=data.get('commandcode',{}).get('placeholderName') if isinstance(data,dict) else None
+        if isinstance(name,str) and re.fullmatch(r'sbx-cs-[a-zA-Z0-9_-]+',name):names.add(name)
+    def identifier(filename):
+        path=auth/filename
+        try:data=json.loads(path.read_text())
+        except (OSError,ValueError):return None
+        value=data.get('id') if isinstance(data,dict) else None
+        return value if isinstance(value,str) and re.fullmatch(r'[a-f0-9]{32}',value) else None
+    codex=identifier('codex-placeholder-id.json')
+    if codex:
+        account='pisb-codex-account-'+codex
+        def enc(value):return base64.b64encode(json.dumps(value,separators=(',',':')).encode()).decode().rstrip('=')
+        bearer=enc({'alg':'none','typ':'JWT'})+'.'+enc({'pisb_placeholder':True,'https://api.openai.com/auth':{'chatgpt_account_id':account}})+'.PISB_NOT_A_VALID_SIGNATURE'
+        names.update({bearer,account})
+    claude=identifier('claude-placeholder-id.json')
+    if claude:names.add('sk-ant-oat01-pisb-'+claude)
+    return sorted(names)
+
+
+def public_image_tags(root,env):
+    tags=set()
+    try:tags.update(row['image'] for row in json.loads((Path(root)/'layers/tiers.json').read_text()).values())
+    except (OSError,ValueError,KeyError,TypeError):pass
+    layout=PATHS['paths'](root,env=env,mode='xdg')
+    try:
+        for row in json.loads(layout.history.read_text()).get('images',[]):
+            if isinstance(row,dict) and isinstance(row.get('image'),str):tags.add(row['image'])
+    except (OSError,ValueError,AttributeError):pass
+    return sorted(tag for tag in tags if re.fullmatch(r'docker\.io/local/agent-sbx-(?:raw|base|full):[A-Za-z0-9._-]+',tag))
+
+
+def purge_plan(root,env):
+    layout=PATHS['paths'](root,env=env,mode='xdg');receipt=json.loads(receipt_path(layout).read_text())
+    if receipt.get('owned') is not True or receipt.get('data')!=str(layout.data):raise ValueError('Unknown install receipt')
+    binpath=Path(receipt['bin']);dirs=[p for p in (layout.config,layout.data,layout.state,layout.cache) if p.exists() or p.is_symlink()]
+    return {'operation':'purge','dirs':[str(p) for p in dirs],'shims':[str(binpath/name) for name in COMMANDS],
+      'requiredSecretNames':public_secret_names(root,env),'optionalImageTags':public_image_tags(root,env),
+      'preserved':['source checkout','project-local .pisb sessions','unlisted provider secrets','unlisted Docker/sbx images','standalone sbx guests'],
+      'shellRcEdited':False,'requiresExplicitFlagsForSecretsAndImages':True}
+
+
+def purge(root,env,purge_secrets=False,purge_images=False,dry_run=False):
+    layout=PATHS['paths'](root,env=env,mode='xdg');plan=purge_plan(root,env);receipt=json.loads(receipt_path(layout).read_text())
+    binpath=Path(receipt['bin']);targets=[binpath/name for name in COMMANDS]
+    if any((p.is_symlink() or (p.exists() and (not owned_shim(p,layout.data)
+           or hashlib.sha256(p.read_bytes()).hexdigest()!=receipt.get('shimHashes',{}).get(p.name)))) for p in targets):
+        raise ValueError('A shim was modified/replaced; refusing purge')
+    if dry_run:return {**plan,'dryRun':True,'secretsRemoved':False,'imagesRemoved':False}
+    for path in (layout.config,layout.data,layout.state,layout.cache):
+        if path.is_symlink():raise ValueError('Refusing to follow an app-directory symlink during purge')
+    failures=[]
+    # Secret/public-ID state must still exist if an exact-name removal fails; abort before deleting files.
+    if purge_secrets:
+        for name in plan['requiredSecretNames']:
+            result=subprocess.run(['sbx','secret','rm','--placeholder',name,'-f'],capture_output=True,text=True,timeout=30)
+            if result.returncode:failures.append('secret removal failed for one generated name')
+        if failures:raise ValueError('Secret removal failed; app files retained so the exact name can be retried')
+    if purge_images:
+        for tag in plan['optionalImageTags']:
+            for command in (['sbx','template','rm',tag,'-f'],['docker','image','rm',tag]):
+                result=subprocess.run(command,capture_output=True,text=True,timeout=60)
+                if result.returncode:failures.append('image removal failed for '+tag)
+    for path in (layout.config,layout.data,layout.state,layout.cache):
+        if path.is_symlink():raise ValueError('Refusing to follow an app-directory symlink during purge')
+        if path.exists():shutil.rmtree(path)
+    for p in targets:
+        if p.exists():p.unlink()
+    return {**plan,'dryRun':False,'secretsRemoved':purge_secrets,'imagesRemoved':purge_images,'failures':failures}
+
+
 def manage(root,env,operation,version=None,bindir=None,dry_run=False):
     layout=PATHS['paths'](root,env=env,mode='xdg')
     receipt=json.loads(receipt_path(layout).read_text())
@@ -254,10 +332,27 @@ def main():
     parser.add_argument('--bin-dir',type=Path)
     parser.add_argument('--rollback',nargs='?',const='previous')
     parser.add_argument('--uninstall',action='store_true',help='owned shims/current link only; preserve all config/data/cache/images/credentials')
+    parser.add_argument('--purge',action='store_true',help='remove installer code/config/state/cache and owned shims; preserve secrets/images unless flags')
+    parser.add_argument('--purge-secrets',action='store_true',help='also remove EXACT generated pisb secret names; never --all')
+    parser.add_argument('--purge-images',action='store_true',help='also remove EXACT configured cached image tags; never prune')
+    parser.add_argument('--yes',action='store_true',help='noninteractive confirmation for purge')
     args=parser.parse_args()
     try:
         if sys.version_info<(3,10):raise ValueError('Python3.10+ required')
-        if args.rollback is not None or args.uninstall:
+        purge_requested=args.purge or args.purge_secrets or args.purge_images
+        if purge_requested and (args.uninstall or args.rollback is not None):
+            raise ValueError('Choose purge OR uninstall/rollback')
+        if purge_requested:
+            plan=purge_plan(ROOT,os.environ)
+            if args.dry_run:
+                print(json.dumps(plan,indent=2));return 0
+            print(json.dumps(plan,indent=2),file=sys.stderr)
+            if not args.yes:
+                if not sys.stdin.isatty():raise ValueError('Purge requires --yes in noninteractive use')
+                if input('Type PURGE to remove the listed app files/shims (and any selected secrets/images): ')!='PURGE':
+                    print('Cancelled; nothing removed.');return 0
+            result=purge(ROOT,os.environ,args.purge_secrets,args.purge_images,False)
+        elif args.rollback is not None or args.uninstall:
             operation='uninstall' if args.uninstall else 'rollback'
             result=manage(ROOT,os.environ,operation,None if args.rollback=='previous' else args.rollback,args.bin_dir,args.dry_run)
         else:result=install(ROOT,os.environ,args.adopt_existing,args.bin_dir,args.dry_run)

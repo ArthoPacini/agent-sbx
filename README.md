@@ -27,7 +27,20 @@ Already-installed code:
 ~/.local/share/pisb/current/bin/pisb-install --uninstall
 ```
 
-Uninstall removes only installer-owned shims/current link; config, profiles, public state, versions, images and credentials are preserved. Use `pisbl doctor` for offline path/prerequisite metadata. First install still requires `sbx` and provider authentication; images are not provisioned automatically. Run `pisb-install` with Python 3.10+ (current macOS Homebrew Python is fine).
+Uninstall removes only installer-owned shims/current link. Full removal is explicit:
+
+```sh
+# inspect first
+~/.local/share/pisb/current/bin/pisb-install --purge --dry-run
+# remove code/config/state/cache/shims only
+~/.local/share/pisb/current/bin/pisb-install --purge --yes
+# also remove exact generated provider secret names
+~/.local/share/pisb/current/bin/pisb-install --purge --purge-secrets --yes
+# also remove exact configured image tags (never prune)
+~/.local/share/pisb/current/bin/pisb-install --purge --purge-images --yes
+```
+
+Purge preserves the source checkout, project-local `.pisb` sessions, unlisted secrets/images and standalone sandboxes. Use `pisbl doctor` for offline path/prerequisite metadata. First install still requires `sbx` and provider authentication; images are not provisioned automatically. Run `pisb-install` with Python 3.10+ (current macOS Homebrew Python is fine).
 
 ## Commands
 
@@ -137,10 +150,21 @@ Only one intended project shared read-write at its ORIGINAL absolute path (not /
 
 Renderer injects SHORT COMMON -> RAW -> optional BASE -> optional FULL+browser -> AGENT guidance on each NEW launch. Base custom instructions are now roughly 460 words (previously 1,800–2,000); full roughly 650, about 70–75% smaller. Long recipes/version caveats live in selected-tier guest reference files under /home/agent/.local/share/pisb/reference, read only on demand—not auto-imported into every prompt. See [INSTRUCTIONS.md](INSTRUCTIONS.md). Pi gets AGENTS.md, native CLAUDE.md in the guest-only workspace parent. Tier tools/limits are explicit; project instructions not overwritten. Instructions are NOT baked into images; edits need no image rebuild. Earlier native no-tool proof verified both environment/project contexts with project hash unchanged, now repeated across all tiers.
 
-Fresh UUID, local attached --rm, cached --pull never. Project edits/host secrets/templates persist; guest config/session/cache/packages/Docker data don't. Do not promise background services/sessions survive exit or --continue recovers deleted state. Crash/SIGKILL cleanup and elapsed token expiry boundaries aren't fully tested; inspect sbx ls, never bulk-prune.
+Fresh UUID, local attached --rm, cached --pull never. Project edits/host secrets/templates persist; guest config/cache/packages/Docker data don't.
+
+**Sessions persist across guests:** each project gets `.pisb/sessions/pi` and `.pisb/sessions/claude`; `.pisb/.gitignore` excludes them. Resume with the agent's normal command:
+
+```sh
+pisb -- --continue          # Pi
+pisb -- --resume            # Pi picker
+pisb --agent claude -- -c   # Claude
+pisb --agent claude -- -r   # Claude picker
+```
+
+This is project-local, not a host agent-config mount; removing the guest does not remove sessions, but deleting the project does. Use `--sessions off` for an ephemeral run. Session transcripts can contain sensitive prompts/tool output; they are not committed by default, but treat them as private. Crash/SIGKILL cleanup and elapsed token expiry boundaries aren't fully tested; inspect sbx ls, never bulk-prune.
 
 ## Verified / next
 
-109 unit tests, all six kit validations, real Pi+Claude replies/context on ALL tiers, OR/Codex regressions, fake-file document/PDF/OCR/diagram/media operations in FULL (Docker AND sbx), BASE private Docker/nested project writes. All owned guests10CPU/24GiB and automatically removed. No real credential read/logged by assistant. Live scripts deliberately spend real usage; unit/format tests don't authenticate.
+114 unit tests, all six kit validations, real Pi+Claude replies/context on ALL tiers, OR/Codex regressions, fake-file document/PDF/OCR/diagram/media operations in FULL (Docker AND sbx), BASE private Docker/nested project writes. All owned guests10CPU/24GiB and automatically removed. No real credential read/logged by assistant. Live scripts deliberately spend real usage; unit/format tests don't authenticate.
 
 Optional selectable profiles are proposed under profiles/<name>/AGENTS.md; no new menu step/selection flag implemented yet. First agree on the concise base and profile convention. Source only ~/.config/zsh/55-pisb.zsh if needed; full zshrc reload has an unrelated old pidcv collision (untouched). No semantic-search integration. [NOTES.md](NOTES.md) tracks phases. Future optional additions: exact Office rendering/LibreOffice, additional browser integrations/TeX/speech ecosystems, true slim raw, offline startup, snapshot-pinned apt rebuilds and deliberate agent/runtime upgrades. Ask before host installations, dotfile edits, deletion/global policy changes.

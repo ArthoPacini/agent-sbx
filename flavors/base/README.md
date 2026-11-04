@@ -21,4 +21,4 @@ Verified without credentials:
 
 The temporary metadata parser initially failed on Claude's terminal-colored JSON; boolean-only diagnostics identified ANSI formatting, one bounded parser fix stripped colors, then passed. No auth/config workaround or secret inspection.
 
-Native --agent claude is now enabled, sonnet/low defaults. 109 unit tests, native real subscription reply/tool, guarded production context and all three Pi-provider regressions passed on SAME image. Versioned production alias saved/imported as .run/images/agent-sbx-base-pi-1.4.0-claude-2.1.317.tar; candidate/old images kept. Full proofs/renewal/limits: [CLAUDE_CODE.md](../../CLAUDE_CODE.md).
+Native --agent claude is now enabled, sonnet/low defaults. 114 unit tests, native real subscription reply/tool, guarded production context and all three Pi-provider regressions passed on SAME image. Versioned production alias saved/imported as .run/images/agent-sbx-base-pi-1.4.0-claude-2.1.317.tar; candidate/old images kept. Full proofs/renewal/limits: [CLAUDE_CODE.md](../../CLAUDE_CODE.md).

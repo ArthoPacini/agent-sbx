@@ -41,7 +41,10 @@ def drive(mode):
                 try:data,_=json.JSONDecoder().raw_decode(text[index:])
                 except ValueError:continue
                 if isinstance(data,dict) and 'selection' in data:matches.append(data)
-            assert matches and matches[-1]['selection']=={'tier':'full','profile':'claude','image_version':'pinned'}
+            assert matches
+            selected=matches[-1]['selection']
+            assert selected['tier']=='full' and selected['profile']=='claude'
+            assert selected['image_version']=='pinned' and selected['sessions']=='persistent'
             assert matches[-1]['sandboxStarted'] is False
         else:assert 'Plan only: no build/network/launch.' in text and '"kernelUpdated": false' in text
         print(json.dumps({'mode':mode,'result':'PASS','actualArrowEnterKeys':mode!='cancel','cancelKey':mode=='cancel',

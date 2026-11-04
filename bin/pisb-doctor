@@ -24,7 +24,8 @@ def main():
       'support':'macOS AppleSilicon tested; Linux/amd64 image/auth provisioning not release-verified',
       'imageArchitecture':'current artifacts arm64 only','imagesAutoProvisioned':False,
       'brokerPortability':'existing inspected host Pi SDK/Homebrew path still Mac-specific; no automatic host SDK installation',
-      'profilePickerImplemented':False,'realCredentialsInspected':False,'networkOrModelCalls':0,
+      'sessionStorage':'project-local .pisb/sessions/{pi,claude}; survives guest removal',
+      'sessionHostMount':False,'profilePickerImplemented':False,'realCredentialsInspected':False,'networkOrModelCalls':0,
       'note':'Presence is not real token validity, daemon health or image availability. No login/credential commands executed.'}
     print(json.dumps(report,indent=2))
     return 0 if prerequisites['sbx'] and layout.defaults.is_file() else 1

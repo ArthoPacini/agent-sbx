@@ -41,7 +41,7 @@ SHORT COMMON -> RAW CAPABILITIES -> optional BASE -> optional FULL+browser -> AG
 
 Pi gets AGENTS.md, native gets CLAUDE.md in the guest-only workspace parent. Project files preserved; Markdown changes need no image rebuild. Never claim a higher tier's tools in a raw guest. All tool inventory fragments live under agents/tools-*.md.
 
-109 unit tests and offline validation of all six kits pass. Explicit live agent regressions: Pi/CC and native Claude on all tiers, OR/Codex on base, native environment+project contexts unchanged; 8 tiny real model prompts, all guests fresh10CPU/24GiB and removed. Safe reports .run/checks/tier-agents-live.json and claude-production-*-live.json.
+114 unit tests and offline validation of all six kits pass. Explicit live agent regressions: Pi/CC and native Claude on all tiers, OR/Codex on base, native environment+project contexts unchanged; 8 tiny real model prompts, all guests fresh10CPU/24GiB and removed. Safe reports .run/checks/tier-agents-live.json and claude-production-*-live.json.
 
 Full format fixtures passed BOTH mountless/network-disabled Docker and actual full sbx: Office create/read/extract, Unicode HTML->PDF, PDF merge/text/render, OCR image/searchable PDF, DuckDB, SVG/diagram and video/probe. .run/checks/full-format-smoke.json and full-format-live.json. Current BASE private Docker engine also re-proved distinct from Mac, nested project bind/write/UID, auto-removal; .run/checks/base-docker-live.json. No model calls for these format/Docker probes.
 

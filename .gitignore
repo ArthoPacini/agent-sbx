@@ -8,3 +8,5 @@ __pycache__/
 /checks/*-project/*report*.json
 /checks/*-project/guard-*.json
 /checks/base-audit-project/nested-result.txt
+**/.pisb/
+/checks/session-project/

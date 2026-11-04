@@ -18,4 +18,4 @@ Native permission default bypassPermissions applies inside the isolated guest bu
 
 Auto-updates disabled, private Docker/Compose inherited. Runtime data disappears on exit; intended project files persist. The one-year token has manual renewal and cannot establish Remote Control/fetch claude.ai connectors; local MCP works. No host MCP/semantic-search config imported.
 
-[Full auth/proofs/renewal](../../CLAUDE_CODE.md), [shared base](../base/README.md), [running notes](../../NOTES.md). 109 unit tests plus live production context and Pi-provider regressions pass. Use --tools full for docs/OCR/media; limits are in selected-tier guidance.
+[Full auth/proofs/renewal](../../CLAUDE_CODE.md), [shared base](../base/README.md), [running notes](../../NOTES.md). 114 unit tests plus live production context and Pi-provider regressions pass. Use --tools full for docs/OCR/media; limits are in selected-tier guidance.
