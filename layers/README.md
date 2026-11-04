@@ -37,7 +37,7 @@ Use python-docs for document Python; PATH also selects the image-owned venv. A w
 
 layers/tiers.json is the public registry. Renderer generates 6 kits (2 agents x 3 tiers) from same agent/auth scripts:
 
-SHORT COMMON -> RAW CAPABILITIES -> optional BASE -> optional FULL+browser -> AGENT guidance. Long guides are guest-local reference files, not auto-inlined; see ../INSTRUCTIONS.md.
+COMMON + TOOLS-RAW + optional TOOLS-BASE + optional TOOLS-FULL. Pi and Claude receive identical environment-only text. See ../INSTRUCTIONS.md.
 
 Pi gets AGENTS.md, native gets CLAUDE.md in the guest-only workspace parent. Project files preserved; Markdown changes need no image rebuild. Never claim a higher tier's tools in a raw guest. All tool inventory fragments live under agents/tools-*.md.
 

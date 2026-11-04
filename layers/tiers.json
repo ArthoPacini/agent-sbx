@@ -9,6 +9,6 @@
   },
   "full": {
     "image": "docker.io/local/agent-sbx-full:browser-v2",
-    "instructions": ["tools-raw.md", "tools-base.md", "tools-full.md", "tools-browser.md"]
+    "instructions": ["tools-raw.md", "tools-base.md", "tools-full.md"]
   }
 }

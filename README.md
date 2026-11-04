@@ -27,7 +27,7 @@ Already-installed code:
 ~/.local/share/pisb/current/bin/pisb-install --uninstall
 ```
 
-Uninstall removes only installer-owned shims/current link. Full removal is explicit:
+Uninstall removes only installer-owned shims/current link. Full removal is explicit; complete steps and preservation rules are in [UNINSTALL.md](UNINSTALL.md):
 
 ```sh
 # inspect first
@@ -79,7 +79,7 @@ FULL adds Pandoc/Poppler/qpdf, XML/metadata/HTML tools/fonts, hash-locked Python
 
 **No LibreOffice**: no full-fidelity Office->PDF or spreadsheet formula recalculation. Formulas are preserved, not computed. HTML->PDF/text extraction/rendering/OCR are supported and tested. Chromium/Playwright is included; TeX/cloud SDK/large speech models stay out. Full means the curated toolkit, not literally every project ecosystem.
 
-FULL browser works via `pisb-browser URL --screenshot page.png --text-limit 3000` or Python Playwright (python-docs). Both agents actually invoked it through Bash, read a local page title and produced screenshots. JavaScript/forms/click/PDF and strict HTTPS through sandbox proxy/guest CA trust passed. No host browser/profile/cookies, TLS bypass or dedicated MCP browser auto-registration; see agents/tools-browser.md.
+FULL browser works via `pisb-browser URL --screenshot page.png --text-limit 3000` or Python Playwright (python-docs). Both agents actually invoked it through Bash, read a local page title and produced screenshots. JavaScript/forms/click/PDF and strict HTTPS through sandbox proxy/guest CA trust passed. No host browser/profile/cookies, TLS bypass or dedicated MCP browser auto-registration; see agents/tools-full.md.
 
 Details/locks/proofs: [layers/README.md](layers/README.md), [initial review](TOOLS_REVIEW.md), `layers/tiers.json`.
 
@@ -148,7 +148,7 @@ Only one intended project shared read-write at its ORIGINAL absolute path (not /
 
 ## Instructions and disposable state
 
-Renderer injects SHORT COMMON -> RAW -> optional BASE -> optional FULL+browser -> AGENT guidance on each NEW launch. Base custom instructions are now roughly 460 words (previously 1,800–2,000); full roughly 650, about 70–75% smaller. Long recipes/version caveats live in selected-tier guest reference files under /home/agent/.local/share/pisb/reference, read only on demand—not auto-imported into every prompt. See [INSTRUCTIONS.md](INSTRUCTIONS.md). Pi gets AGENTS.md, native CLAUDE.md in the guest-only workspace parent. Tier tools/limits are explicit; project instructions not overwritten. Instructions are NOT baked into images; edits need no image rebuild. Earlier native no-tool proof verified both environment/project contexts with project hash unchanged, now repeated across all tiers.
+Renderer appends environment files only: `common` + `tools-raw` + optional `tools-base` + optional `tools-full`. Raw has no knowledge of higher tiers; base does not mention full. Pi receives `AGENTS.md`; native Claude receives `CLAUDE.md`; **the text is identical**. Current custom content is 350 words (raw), 396 (base), 514 (full) — about 538/622/838 rough tokens (chars/4). Provider names, billing, agent-specific wording, semantic search and detailed reference files are no longer in the prompt. See [INSTRUCTIONS.md](INSTRUCTIONS.md). Instructions are generated per launch in the guest workspace parent; project instructions are not overwritten and no image rebuild is needed.
 
 Fresh UUID, local attached --rm, cached --pull never. Project edits/host secrets/templates persist; guest config/cache/packages/Docker data don't.
 

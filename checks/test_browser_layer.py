@@ -16,7 +16,7 @@ class BrowserLayerTests(unittest.TestCase):
         for flavor in ('pi-commandcode','claude'):
             for tier in ('raw','base','full'):
                 spec=RENDERER['render_spec'](ROOT,flavor,tier)
-                self.assertEqual('# Verified full-tier browser capability' in spec['agentInstructions']['content'],tier=='full')
+                self.assertEqual('# Document, data, OCR, media, and browser tools' in spec['agentInstructions']['content'],tier=='full')
                 if tier=='full':self.assertEqual(spec['sandbox']['image'],'docker.io/local/agent-sbx-full:browser-v2')
 
     def test_proxy_options_do_not_leak_credentials_into_server_url(self):

@@ -16,7 +16,7 @@ class TierTests(unittest.TestCase):
         self.assertEqual(len({v['image'] for v in tiers.values()}),3)
         self.assertEqual(tiers['raw']['instructions'],['tools-raw.md'])
         self.assertEqual(tiers['base']['instructions'],['tools-raw.md','tools-base.md'])
-        self.assertEqual(tiers['full']['instructions'],['tools-raw.md','tools-base.md','tools-full.md','tools-browser.md'])
+        self.assertEqual(tiers['full']['instructions'],['tools-raw.md','tools-base.md','tools-full.md'])
 
     def test_raw_shortcut_handler_preserves_default_provider_and_overrides(self):
         defaults=RUNNER['load_defaults'](ROOT)

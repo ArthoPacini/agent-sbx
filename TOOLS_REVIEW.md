@@ -79,6 +79,6 @@ Current production Pi AGENTS.md and native CLAUDE.md already explain Linux micro
 
 They are **injected at each fresh launch, NOT baked into the image**. The renderer writes a guest-only parent profile outside the mount; it never overwrites the project's AGENTS.md/CLAUDE.md. Fresh guests receive Markdown edits without image rebuilds or token re-entry.
 
-This audit adds one authoritative agents/tools-base.md fragment: **common environment -> verified tools/recipes/limits -> agent-specific guidance**, shared by both. Includes private Docker examples, bounded/noninteractive output, architecture/runtime caveats, missing-tool honesty, safe guest-only Python environments and untrusted document handling. Two new rendering/invariant tests pass; total **74**. Updated profiles were re-rendered/offline validated; no real model requests necessary or made for this audit.
+**Superseded by Phase8E:** prompts are now minimal environment-only append-only files; the detailed reference/agent-specific prompts described below were removed. Current sizes/structure: [INSTRUCTIONS.md](INSTRUCTIONS.md).
 
 No base/document packages were installed, image changed, host setting/credential touched, sbx upgraded, network policy reset, old alias altered or semantic integration added. Next decision: approve the modest base batch and whether DOCS should include headless LibreOffice; then build/verify new images and format fixtures in small phases.

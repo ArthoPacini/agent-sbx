@@ -55,7 +55,7 @@ class CommandCodeTests(unittest.TestCase):
         executable_files=[f for f in files if '/pisb/reference/' not in f['path']]
         self.assertEqual({f['path'] for f in executable_files},{'/home/agent/.pi/agent/settings.json',
             '/home/agent/.local/share/pisb/codex-bootstrap.mjs'})
-        self.assertTrue(any(f['path'].endswith('/reference/pi.md') for f in files))
+        self.assertFalse(any('/pisb/reference/' in f['path'] for f in files))
         self.assertTrue(all(f['mode']=='0600' for f in files))
         self.assertFalse(any(f['path'].endswith('/auth.json') for f in files))
         self.assertEqual([c['service'] for c in spec['credentials']], ['openrouter'])
@@ -63,12 +63,15 @@ class CommandCodeTests(unittest.TestCase):
         self.assertIn('api.commandcode.ai:443', spec['permissions']['network']['allow'])
         self.assertFalse(any('*' in host for host in spec['permissions']['network']['allow']))
 
-    def test_context_preserves_common_and_subscription_guidance(self):
-        content = RENDERER['render_spec'](ROOT, 'pi-commandcode')['agentInstructions']['content']
-        self.assertIn('# Shared Docker Sandboxes guidance', content)
-        self.assertIn('# pi-commandcode flavour', content)
-        self.assertIn('GOAT', content)
-        self.assertIn('Real credentials/refresh remain host-side', content)
+    def test_context_is_environment_only_and_shared_with_claude(self):
+        pi = RENDERER['render_spec'](ROOT, 'pi-commandcode')['agentInstructions']['content']
+        claude = RENDERER['render_spec'](ROOT, 'claude')['agentInstructions']['content']
+        self.assertEqual(pi, claude)
+        self.assertIn('# Coding sandbox', pi)
+        self.assertIn('# Tools in this environment', pi)
+        self.assertIn('# Additional tools', pi)
+        for forbidden in ('pi-commandcode', 'GOAT', 'CommandCode', 'Claude Code'):
+            self.assertNotIn(forbidden, pi)
 
     def test_new_flavour_keeps_defaults_and_disposable_resource_contract(self):
         defaults = RUNNER['load_defaults'](ROOT)

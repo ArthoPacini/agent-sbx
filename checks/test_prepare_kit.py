@@ -23,18 +23,19 @@ class PrepareKitTests(unittest.TestCase):
         self.assertNotIn("volumes", spec)
         self.assertNotIn("extends", spec)
 
-    def test_both_runtime_agents_receive_same_verified_capability_fragment(self):
-        fragment=(ROOT/'agents/tools-base.md').read_text().strip()
-        for flavor,filename in (('pi-commandcode','AGENTS.md'),('claude','CLAUDE.md')):
-            with self.subTest(flavor=flavor):
-                spec=RENDERER['render_spec'](ROOT,flavor);content=spec['agentInstructions']['content']
-                self.assertEqual(spec['agentInstructions']['filename'],filename)
-                self.assertEqual(content.count(fragment),1)
-                self.assertLess(content.index('# Shared Docker Sandboxes guidance'),content.index('# Verified raw runtime capabilities'))
-                agent_heading='# pi-commandcode flavour' if flavor=='pi-commandcode' else '# Native Claude Code environment'
-                self.assertLess(content.index('# Verified base utility layer'),content.index(agent_heading))
+    def test_both_runtime_agents_receive_identical_environment_only_content(self):
+        for tier in ('raw','base','full'):
+            with self.subTest(tier=tier):
+                pi=RENDERER['render_spec'](ROOT,'pi-commandcode',tier)
+                claude=RENDERER['render_spec'](ROOT,'claude',tier)
+                self.assertEqual(pi['agentInstructions']['content'],claude['agentInstructions']['content'])
+                self.assertEqual(pi['agentInstructions']['filename'],'AGENTS.md')
+                self.assertEqual(claude['agentInstructions']['filename'],'CLAUDE.md')
+                content=pi['agentInstructions']['content']
+                for forbidden in ('CommandCode','GOAT','OpenRouter','You are Pi','Claude Code','not Pi','native Claude'):
+                    self.assertNotIn(forbidden,content)
 
-    def test_three_tier_images_and_instruction_overlays_for_both_agents(self):
+    def test_three_tier_images_and_append_only_environment_overlays(self):
         registry=json.loads((ROOT/'layers/tiers.json').read_text())
         for flavor in ('pi-commandcode','claude'):
             for tier in ('raw','base','full'):
@@ -42,38 +43,35 @@ class PrepareKitTests(unittest.TestCase):
                     spec=RENDERER['render_spec'](ROOT,flavor,tier)
                     self.assertEqual(spec['sandbox']['image'],registry[tier]['image'])
                     content=spec['agentInstructions']['content']
-                    self.assertIn('# Verified raw runtime capabilities',content)
-                    self.assertEqual('# Verified base utility layer' in content,tier in {'base','full'})
-                    self.assertEqual('# Verified full document/data/OCR/media layer' in content,tier=='full')
+                    self.assertIn('# Coding sandbox',content)
+                    self.assertIn('# Tools in this environment',content)
+                    self.assertEqual('# Additional tools' in content,tier in {'base','full'})
+                    self.assertEqual('# Document, data, OCR, media, and browser tools' in content,tier=='full')
         self.assertEqual(RENDERER['canonical_toolset']('docs'),'full')
 
-    def test_capabilities_explain_private_docker_disposal_and_actual_limits(self):
+    def test_capabilities_explain_private_docker_workspace_and_limits(self):
         content=RENDERER['render_spec'](ROOT,'pi-commandcode')['agentInstructions']['content']
-        for expected in ('private engine','docker run --rm hello-world',"not on the user's Mac",
-                         'uutils','Mac-created','Never add a host Docker socket','/login'):
+        for expected in ('private engine','docker run --rm hello-world','separate from the host',
+                         'original absolute path','Do not mount the host Docker socket','/login','Report blocked'):
             self.assertIn(expected,content)
         self.assertNotIn('PIP_BREAK_SYSTEM_PACKAGES=1',content)
 
     def test_active_profiles_have_a_small_context_budget_and_keep_core_rules(self):
         for flavor in ('pi-commandcode','claude'):
-            for tier,budget in (('raw',4000),('base',5000),('full',7500)):
+            for tier,budget in (('raw',2500),('base',3500),('full',5000)):
                 with self.subTest(flavor=flavor,tier=tier):
                     content=RENDERER['render_spec'](ROOT,flavor,tier)['agentInstructions']['content']
                     self.assertLessEqual(len(content),budget)
-                    for rule in ('Only project files persist','Never add a host Docker socket','/login','report blocked destinations'):
+                    for rule in ('Guest files, packages, services, and containers are temporary',
+                                 'Do not mount the host Docker socket','/login','Report blocked destinations'):
                         self.assertIn(rule,content)
 
-    def test_long_references_are_guest_local_not_automatically_inlined(self):
+    def test_no_agent_specific_reference_files_are_injected(self):
         for flavor in ('pi-commandcode','claude'):
             for tier in ('raw','base','full'):
                 spec=RENDERER['render_spec'](ROOT,flavor,tier)
                 docs=[f for f in spec['setup']['files'] if '/pisb/reference/' in f['path']]
-                self.assertTrue(docs)
-                self.assertTrue(all(f['path'].endswith('.md') and f['mode']=='0600' for f in docs))
-                environment=next(f for f in docs if f['path'].endswith('/environment.md'))
-                self.assertNotIn(environment['content'].strip(),spec['agentInstructions']['content'])
-                self.assertNotIn('@/home/agent/.local/share/pisb/reference',spec['agentInstructions']['content'])
-                self.assertEqual(any(f['path'].endswith('/tools-browser.md') for f in docs),tier=='full')
+                self.assertEqual(docs,[])
 
     def test_only_proxy_managed_openrouter_is_declared(self):
         spec = RENDERER["render_spec"](ROOT, "pi-tools")

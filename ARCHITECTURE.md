@@ -53,11 +53,11 @@ Thin profiles reference the SAME image:
 
 ## Instructions / projects
 
-Pi profile uses AGENTS.md; native profile deliberately uses CLAUDE.md. Current Claude releases may support AGENTS.md fallback, but we do not depend on it. Common environment + selected layers' agents/tools-raw/base/full.md inventories + agent-specific fragments are injected into the workspace's GUEST parent, outside the mount; project instructions are preserved. Native no-tools production prompt proved both environment and project contexts from undisclosed verification markers, with project file hash unchanged.
+Pi profile uses AGENTS.md; native profile deliberately uses CLAUDE.md. Current Claude releases may support AGENTS.md fallback, but we do not depend on it. Common environment + selected append-only agents/tools-raw/base/full.md inventories are injected into the workspace's GUEST parent, outside the mount; Pi and Claude receive identical text under their expected filename. Provider/agent-specific prompt text is intentionally absent. Project instructions are preserved. Native no-tools production prompt proved both environment and project contexts from undisclosed verification markers, with project file hash unchanged.
 
 Normal native project settings/instructions load; a test's --setting-sources user restriction excluded those sources and was removed. Host configuration/skills/SSH/MCP aren't imported; semantic-search integration is excluded. Fresh launches solve instruction freshness without rebuilding or syncing persistent guests.
 
-Custom instruction profiles are now lean (base ~460 words, full ~650); detailed guides are separate guest-local reference files, not prompt imports. Optional profiles/<name>/AGENTS.md and a new launcher selection step are proposed, not implemented yet; core environment/tool facts remain separate. See INSTRUCTIONS.md.
+Custom instruction profiles are now environment-only and append-only: raw 350 words, base 396, full 514; no agent/provider-specific prompt text or guest reference injection. Optional profiles/<name>/AGENTS.md and a new launcher selection step are proposed, not implemented yet; core environment/tool facts remain separate. See INSTRUCTIONS.md.
 
 ## Auth contracts
 

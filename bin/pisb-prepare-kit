@@ -30,19 +30,16 @@ def render_spec(root: Path, flavor: str, toolset: str = 'base', image_version: s
     if spec.get("schemaVersion") != "2" or spec.get("kind") != "sandbox":
         raise ValueError("this renderer currently supports v2 sandbox kits only")
     common = (root / "agents" / "common.md").read_text(encoding="utf-8").strip()
-    context = (directory / ('CLAUDE.md' if flavor == 'claude' else 'AGENTS.md')).read_text(encoding='utf-8').strip()
     profile = spec.setdefault("agentInstructions", {})
     profile.setdefault("filename", "AGENTS.md")
     fragments = [common]
-    reference_names = []
     if flavor in {'pi-commandcode', 'claude'}:
         tier = json.loads((root / 'layers/tiers.json').read_text(encoding='utf-8'))[toolset]
         spec['sandbox']['image'] = IMAGES['resolve'](root,toolset,image_version)['image']
         for filename in tier['instructions']:
-            if filename not in {'tools-raw.md', 'tools-base.md', 'tools-full.md', 'tools-browser.md'}:
+            if filename not in {'tools-raw.md', 'tools-base.md', 'tools-full.md'}:
                 raise ValueError('Unexpected capability fragment')
             fragments.append((root / 'agents' / filename).read_text(encoding='utf-8').strip())
-        reference_names = ['environment.md', *tier['instructions'], 'claude.md' if flavor == 'claude' else 'pi.md']
         if toolset != 'base':spec['name'] += '-' + toolset
         if image_version != 'pinned':
             spec['name'] += '-os-' + image_version
@@ -51,7 +48,8 @@ def render_spec(root: Path, flavor: str, toolset: str = 'base', image_version: s
                 'Pinned agent/application components remain unchanged. The microVM kernel is managed by the runtime, not image apt.')
     elif toolset != 'base':
         raise ValueError('Historical flavour only supports its original base recipe')
-    fragments.append(context)
+    else:
+        fragments.append((root / 'flavors' / flavor / 'AGENTS.md').read_text(encoding='utf-8').strip())
     profile['content'] = '\n\n---\n\n'.join(fragments) + '\n'
     if flavor == 'pi-commandcode':
         # Guest-only code, not a host credential helper. No personal data is rendered.
@@ -64,13 +62,6 @@ def render_spec(root: Path, flavor: str, toolset: str = 'base', image_version: s
         spec.setdefault('setup', {}).setdefault('files', []).append({
             'path': '/home/agent/.local/share/pisb/claude-entry.mjs',
             'content': (root / 'guest/claude-entry.mjs').read_text(encoding='utf-8'),
-            'mode': '0600',
-        })
-    for filename in reference_names:
-        # Plain guest-local reference docs: no @imports/discovery or automatic prompt expansion.
-        spec.setdefault('setup', {}).setdefault('files', []).append({
-            'path': '/home/agent/.local/share/pisb/reference/' + filename,
-            'content': (root / 'agents/reference' / filename).read_text(encoding='utf-8'),
             'mode': '0600',
         })
     return spec

@@ -50,12 +50,12 @@ class ClaudeRuntimeTests(unittest.TestCase):
         self.assertEqual(pi['sandbox']['image'],claude['sandbox']['image'])
         self.assertEqual(claude['name'],'native-claude')  # Do not collide with built-in command dispatch.
         self.assertEqual(claude['agentInstructions']['filename'],'CLAUDE.md')
-        self.assertIn('# Shared Docker Sandboxes guidance',claude['agentInstructions']['content'])
-        self.assertIn('# Native Claude Code environment',claude['agentInstructions']['content'])
+        self.assertIn('# Coding sandbox',claude['agentInstructions']['content'])
+        self.assertEqual(claude['agentInstructions']['content'],pi['agentInstructions']['content'])
         self.assertNotIn('credentials',claude);self.assertNotIn('volumes',claude)
         self.assertEqual([f['path'] for f in claude['setup']['files'] if '/pisb/reference/' not in f['path']],
                          ['/home/agent/.local/share/pisb/claude-entry.mjs'])
-        self.assertTrue(any(f['path'].endswith('/reference/claude.md') for f in claude['setup']['files']))
+        self.assertFalse(any('/pisb/reference/' in f['path'] for f in claude['setup']['files']))
         self.assertEqual(claude['sandbox']['entrypoint'][0],'node')
 
     def test_readiness_requires_oauth_host_and_matching_public_id(self):
