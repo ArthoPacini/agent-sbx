@@ -1,0 +1,358 @@
+#!/usr/bin/env python3
+"""Launcher-owned agent/provider/tool selectors; fresh local Pi sandboxes."""
+
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import sys
+import uuid
+
+ROOT = Path(__file__).resolve().parent.parent
+IMAGES = runpy.run_path(str(ROOT / 'lib/pisb_images.py'))
+PATHS = runpy.run_path(str(ROOT / 'lib/pisb_paths.py'))
+THINKING_LEVELS = {"off", "minimal", "low", "medium", "high", "xhigh", "max"}
+PROVIDER_FIELDS = {"commandcode": "commandcode_model", "openrouter": "model", "chatgpt": "chatgpt_model"}
+PROVIDER_PREFIXES = {"commandcode": "commandcode", "openrouter": "openrouter", "chatgpt": "openai-codex"}
+RUNTIME_KIT = "pi-commandcode"  # Pi profile; both profiles use the same shared image.
+NATIVE_EFFORTS = {'low', 'medium', 'high', 'xhigh', 'max'}
+HOST_BROKER_DEPENDENCIES = (Path('/opt/homebrew/bin/node'),
+    Path('/opt/homebrew/lib/node_modules/@earendil-works/pi-coding-agent'))
+# Values must stay paired so they aren't mistaken for selectors or workspaces.
+SBX_VALUE_FLAGS = {"--cpus", "--memory", "-m", "--env", "-e", "--env-file", "--deny-network",
+                   "--kit", "--kit-arg", "--kit-args-file", "--profile", "--publish", "-p", "--pull",
+                   "--skills", "--static-mcp", "--template", "-t", "--name", "--detach-keys",
+                   "--image-ref", "--platform", "--ttl", "--on-timeout", "--allow-network"}
+HELP = """Usage: pisb [PATH] [launcher/sbx options] [-- NATIVE_AGENT_ARGS...]
+
+Launcher options (consumed here, NOT forwarded as sbx model features):
+  --agent pi|claude                Pi or native Claude Code; subscription auth is verified
+  --provider commandcode|openrouter|chatgpt
+                                   chatgpt uses verified legacy OAuth inside Pi; codex is an alias
+  --tools raw|base|full            docs/ocr are aliases for full; all three tiers are cached
+  --model MODEL                   Pi provider/model or Claude native alias/full ID
+  --thinking LEVEL                Pi-only thinking override
+  --effort LEVEL                  Claude-only effort override
+  --image-version ID              verified cached OS-refresh build (pisbl picker); default pinned
+  --cpus N --memory SIZE           resource overrides (see defaults.json; shipped 10 / 24g)
+  --help                          this help; no sandbox started
+
+Bare pisb uses defaults.provider + base tools (shipped default: CommandCode).
+pisbr selects raw; pisbf selects full. Both retain the same agents/auth.
+Compatibility: pisb-tools defaults to OpenRouter; pisb-commandcode to CommandCode.
+Pi and Claude share each tier image: raw -> base utilities -> full docs/data/OCR/media.
+Claude uses its own subscription, model/effort and CLAUDE.md, not a Pi provider.
+Full includes Chromium/Playwright; omits LibreOffice/TeX/cloud SDKs/large speech models.
+Each launch gets a fresh UUID name and --rm cleanup; fixed names/detach/cloud disabled.
+Use -- before native agent arguments. Credentials never come from host agent mounts.
+"""
+
+
+def validate_resources(cpus: int, memory: str) -> tuple[int, str]:
+    if isinstance(cpus, bool) or not isinstance(cpus, int) or cpus < 0:
+        raise ValueError("cpus must be a nonnegative integer (0 means sbx auto)")
+    if not isinstance(memory, str) or not re.fullmatch(r"[1-9][0-9]*[mg]", memory.lower()):
+        raise ValueError("memory must use m or g units, for example 512m or 24g")
+    memory = memory.lower()
+    mib = int(memory[:-1]) * (1024 if memory.endswith("g") else 1)
+    if mib < 512:
+        raise ValueError("sbx requires at least 512m memory")
+    return cpus, memory
+
+
+def validate_model(model, field="model"):
+    if (not isinstance(model, str) or "/" not in model or model.startswith("-")
+            or any(character.isspace() for character in model) or not all(model.split("/", 1))):
+        raise ValueError(f"{field} must be a nonempty provider/model identifier")
+
+
+def load_defaults(root: Path) -> dict:
+    data = json.loads(PATHS['paths'](root).defaults.read_text(encoding='utf-8'))
+    if not isinstance(data, dict) or set(data) != {"provider", "model", "commandcode_model", "chatgpt_model", "claude_model", "claude_effort", "thinking", "cpus", "memory"}:
+        raise ValueError("defaults.json needs provider, model, commandcode_model, chatgpt_model, claude_model, claude_effort, thinking, cpus and memory only; never credentials")
+    if not isinstance(data["provider"], str) or data["provider"] not in PROVIDER_FIELDS:
+        raise ValueError("default provider must be commandcode, openrouter or chatgpt")
+    for provider, field in PROVIDER_FIELDS.items():
+        validate_model(data[field], field)
+        if not data[field].startswith(PROVIDER_PREFIXES[provider] + "/"):
+            raise ValueError(f"{field} must use the {PROVIDER_PREFIXES[provider]}/ provider prefix")
+    validate_claude_model(data['claude_model'])
+    if not isinstance(data['claude_effort'], str) or data['claude_effort'] not in NATIVE_EFFORTS:
+        raise ValueError('claude_effort must be low, medium, high, xhigh or max')
+    if not isinstance(data["thinking"], str) or data["thinking"] not in THINKING_LEVELS:
+        raise ValueError("thinking must be off, minimal, low, medium, high, xhigh or max")
+    data["cpus"], data["memory"] = validate_resources(data["cpus"], data["memory"])
+    return data
+
+
+def validate_claude_model(value):
+    if (not isinstance(value, str) or not value or value.startswith(('-', 'sk-'))
+            or '/' in value or any(c.isspace() for c in value)):
+        raise ValueError('Claude model must be a native alias/full ID, not a Pi provider/model or credential')
+
+
+def runtime_kit(selection):
+    base = 'claude' if selection['agent'] == 'claude' else RUNTIME_KIT
+    return IMAGES['kit_name'](base,selection['toolset'],selection.get('image_version','pinned'))
+
+
+def parse_selection(flavor: str, arguments: list[str], defaults: dict) -> dict:
+    if flavor not in {"pi", "pi-raw", "pi-full", "pi-tools", "pi-commandcode"}:
+        raise ValueError("supported command profiles are pi, pi-raw, pi-full, pi-tools and pi-commandcode")
+    if "--" in arguments:
+        separator = arguments.index("--")
+        before, pi_args = arguments[:separator], arguments[separator + 1:]
+    else:
+        before, pi_args = arguments, []
+    provider = defaults["provider"] if flavor in {'pi', 'pi-raw', 'pi-full'} else ("openrouter" if flavor == "pi-tools" else "commandcode")
+    selection = {"agent": "pi", "provider": provider, "toolset": "base", "sandbox_args": [],
+                 "pi_args": pi_args, "launcher_pi_args": [], "workspaces": [], "help": False}
+    overrides = {}; index = 0
+    while index < len(before):
+        argument = before[index]
+        option, equals, value = argument.partition("=")
+        if option in {"--agent", "--provider", "--tools", "--model", "--thinking", "--effort", "--image-version"}:
+            if not equals:
+                index += 1
+                if index >= len(before) or before[index].startswith("-"):
+                    raise ValueError(f"{option} requires a value")
+                value = before[index]
+            if not value:
+                raise ValueError(f"{option} requires a value")
+            overrides[option] = value
+        elif argument in {"--help", "-h"}:
+            selection["help"] = True
+        elif option in {"--mount", "--volume", "-v"}:
+            raise ValueError("only the project workspace may be shared; extra host/volume mounts are not allowed")
+        else:
+            selection["sandbox_args"].append(argument)
+            if option in SBX_VALUE_FLAGS and not equals:
+                index += 1
+                if index >= len(before):
+                    raise ValueError(f"{option} requires a value")
+                selection["sandbox_args"].append(before[index])
+            elif not argument.startswith("-"):
+                selection["workspaces"].append(argument)
+        index += 1
+    selection['image_version'] = overrides.get('--image-version','pinned')
+    if selection['image_version'] != 'pinned' and not re.fullmatch(r'[a-f0-9]{32}',selection['image_version']):
+        raise ValueError('image-version must be pinned or a verified cached build ID')
+    selection["agent"] = overrides.get("--agent", "pi")
+    selection['toolset'] = overrides.get('--tools', 'raw' if flavor == 'pi-raw' else ('full' if flavor == 'pi-full' else 'base'))
+    selection['toolset'] = {'docs':'full', 'ocr':'full'}.get(selection['toolset'], selection['toolset'])
+    selection["provider"] = overrides.get("--provider", provider)
+    if selection["provider"] in {"openai", "codex", "openai-codex"}:
+        selection["provider"] = "chatgpt"
+    if selection["agent"] not in {"pi", "claude"}:
+        raise ValueError("agent must be pi or claude")
+    if selection["provider"] not in PROVIDER_FIELDS:
+        raise ValueError("provider must be commandcode, openrouter or chatgpt (Pi OpenAI-account profile)")
+    if selection['toolset'] not in {'raw', 'base', 'full'}:
+        raise ValueError('tools must be raw, base or full (docs/ocr alias full)')
+    if len(selection["workspaces"]) > 1:
+        raise ValueError("pass only ONE project workspace")
+    if selection['agent'] == 'claude':
+        if '--provider' in overrides or '--thinking' in overrides:
+            raise ValueError('Claude is a separate agent: --provider/--thinking are Pi-only; use --model/--effort')
+        selection['provider'] = 'claude-subscription'
+        if '--model' in overrides:
+            validate_claude_model(overrides['--model'])
+            selection['launcher_pi_args'].extend(['--model', overrides['--model']])
+        if '--effort' in overrides:
+            if overrides['--effort'] not in NATIVE_EFFORTS:raise ValueError('Invalid native Claude effort')
+            selection['launcher_pi_args'].extend(['--effort', overrides['--effort']])
+        forbidden = {'--bare', '--settings', '--bg', '--background', '--cloud', '--remote', '--remote-control',
+                     '--rc', '--environment', '--debug', '--debug-file'}
+        for argument in pi_args:
+            if argument == '--':break
+            if argument.partition('=')[0] in forbidden:
+                raise ValueError('Native bare/auth-policy/debug/background/cloud overrides are not allowed in this disposable subscription profile')
+        if pi_args and pi_args[0] in {'auth', 'setup-token', 'install', 'update', 'daemon', 'remote-control', 'agents', 'attach', 'stop', 'rm', 'respawn'}:
+            raise ValueError('Native login/install/background subcommands are not supported inside this guest')
+        return selection
+    if '--effort' in overrides:
+        raise ValueError('--effort is Claude-only; Pi uses --thinking')
+    if "--model" in overrides:
+        model = overrides["--model"]
+        prefix = model.split("/", 1)[0]
+        if prefix == 'openai':
+            raise ValueError('openai/ is the separate modern grant; this account profile uses legacy openai-codex/ models')
+        reverse = {v: k for k, v in PROVIDER_PREFIXES.items()}
+        if prefix in reverse:
+            inferred = reverse[prefix]
+            if "--provider" in overrides and inferred != selection["provider"]:
+                raise ValueError("--model prefix does not match --provider; choose matching launcher options")
+            selection["provider"] = inferred
+        else:
+            model = PROVIDER_PREFIXES[selection["provider"]] + "/" + model
+        validate_model(model, "--model")
+        selection["launcher_pi_args"].extend(["--model", model])
+    if "--thinking" in overrides:
+        if overrides["--thinking"] not in THINKING_LEVELS:
+            raise ValueError("invalid --thinking level")
+        selection["launcher_pi_args"].extend(["--thinking", overrides["--thinking"]])
+    return selection
+
+
+def ensure_supported(selection: dict):
+    if selection['toolset'] not in {'raw', 'base', 'full'}:
+        raise ValueError('Unknown tool tier; no sandbox started')
+
+
+def validate_workspace(paths: list[str], cwd: Path | None = None, home: Path | None = None, temp_root: Path | None = None) -> Path:
+    if len(paths) > 1:
+        raise ValueError("pass only ONE project workspace")
+    home = (home or Path.home()).resolve()
+    raw = paths[0] if paths else str(cwd or Path.cwd())
+    if raw.endswith(":ro"):
+        raw = raw[:-3]
+    workspace = Path(raw).expanduser().resolve()
+    if not workspace.is_dir():
+        raise ValueError("project workspace directory does not exist")
+    if workspace in {home, Path('/')}:
+        raise ValueError("refusing to share HOME or /; cd into a project directory")
+    protected = [home / '.pi', home / '.pi/agent/auth.json', home / '.claude',
+                 home / '.claude/.credentials.json', home / '.claude.json',
+                 home / '.claude-docker-config', home / '.claude-docker-config/.claude/.credentials.json',
+                 home / '.claude-docker-config/.claude.json',
+                 home / '.local/share/agent-sbx-bootstrap',
+                 home / '.local/share/agent-sbx-bootstrap/claude/2.1.317/claude',
+                 home / '.codex', home / '.codex/auth.json', home / '.ssh',
+                 home / '.docker', home / '.config/sbx', home / 'Library/Keychains',
+                 home / 'Library/Application Support/com.docker.sandboxes',
+                 Path('/opt/homebrew'), *HOST_BROKER_DEPENDENCIES]
+    layout = PATHS['paths'](ROOT)
+    if layout.installed:
+        protected.extend([layout.data,layout.state,layout.cache])
+    for private in protected:
+        private = private.resolve()
+        if workspace.is_relative_to(private) or private.is_relative_to(workspace):
+            raise ValueError("workspace overlaps host credential/broker/tool storage; choose a separate project")
+    temporary = (temp_root or Path(os.environ.get('TMPDIR', '/tmp'))).resolve()
+    if temporary.is_relative_to(workspace):
+        raise ValueError("workspace would expose the host broker temporary directory")
+    return workspace
+
+
+def metadata_only(selection: dict) -> bool:
+    args = selection["launcher_pi_args"] + selection["pi_args"]
+    if "--" in args:
+        args = args[:args.index("--")]
+    return any(arg in {"--help", "-h", "--version", "-v", "--list-models"} for arg in args)
+
+
+def require_chatgpt_ready(root: Path, selection: dict):
+    if selection["provider"] != "chatgpt" or metadata_only(selection):
+        return
+    path = PATHS['paths'](root).auth / 'chatgpt-verified.json'
+    try:
+        ready = json.loads(path.read_text())
+        seed = json.loads((PATHS['paths'](root).auth / 'codex-placeholder-id.json').read_text())
+        if not isinstance(seed, dict) or not isinstance(ready, dict):
+            raise ValueError('Invalid non-secret readiness metadata')
+        identifier = seed.get('id')
+        valid_id = (isinstance(identifier, str) and re.fullmatch(r'[a-f0-9]{32}', identifier)
+                    and set(seed) == {'version', 'id'} and seed.get('version') == 1)
+    except (OSError, ValueError, AttributeError, TypeError):
+        ready, identifier, valid_id = {}, None, False
+    if (not valid_id or ready.get('verified') is not True or ready.get('host') != 'chatgpt.com'
+            or ready.get('credentialType') != 'oauth' or ready.get('sourceProvider') != 'openai-codex'
+            or ready.get('placeholderId') != identifier):
+        raise ValueError(f"Legacy account bridge is not verified for this placeholder pair yet. Follow {root / 'CODEX_ACCOUNT.md'}; no sandbox started")
+    return identifier
+
+
+def require_claude_ready(root: Path, selection: dict):
+    if selection['agent'] != 'claude':return None
+    try:
+        seed = json.loads((PATHS['paths'](root).auth / 'claude-placeholder-id.json').read_text())
+        ready = json.loads((PATHS['paths'](root).auth / 'claude-verified.json').read_text())
+        identifier = seed['id']
+        valid = (isinstance(identifier, str) and re.fullmatch(r'[a-f0-9]{32}', identifier)
+                 and set(seed) == {'version', 'id'} and seed['version'] == 1
+                 and ready.get('verified') is True and ready.get('host') == 'api.anthropic.com'
+                 and ready.get('authMethod') == 'oauth_token' and ready.get('placeholderId') == identifier)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):valid, identifier = False, None
+    if not valid:raise ValueError(f"Claude subscription is not verified for this placeholder yet; follow {root / 'CLAUDE_CODE.md'}; no sandbox started")
+    return identifier
+
+
+def sandbox_options(arguments: list[str], defaults: dict) -> tuple[list[str], int, str]:
+    result = []; cpus, memory = defaults["cpus"], defaults["memory"]; index = 0
+    while index < len(arguments):
+        argument = arguments[index]; option, equals, value = argument.partition("=")
+        if option in {"--name", "--cloud", "--new", "--detach", "--detach-keys", "-d"} or argument.startswith("-d"):
+            raise ValueError("disposable local launches generate fresh names and require an attached session; omit name/detach/cloud/new flags")
+        if argument in {"--rm", "--rm=true"}:
+            index += 1; continue
+        if option == "--rm":
+            raise ValueError("--rm=false is not allowed")
+        if option in {"--cpus", "--memory", "-m"}:
+            if not equals:
+                index += 1
+                if index >= len(arguments): raise ValueError(f"{option} requires a value")
+                value = arguments[index]
+            if option == "--cpus":
+                try: cpus = int(value)
+                except ValueError: raise ValueError("--cpus requires a nonnegative integer") from None
+            else: memory = value
+        elif argument.startswith("-m") and not argument.startswith("--"):
+            raise ValueError("use --memory 8g or -m 8g with a separate value")
+        else: result.append(argument)
+        index += 1
+    cpus, memory = validate_resources(cpus, memory)
+    return result, cpus, memory
+
+
+def build_command(root: Path, flavor: str, arguments: list[str], defaults: dict) -> list[str]:
+    selection = parse_selection(flavor, arguments, defaults)
+    ensure_supported(selection)
+    IMAGES['resolve'](root,selection['toolset'],selection['image_version'])
+    sandbox_args, cpus, memory = sandbox_options(selection["sandbox_args"], defaults)
+    name = f"pisb-{flavor}-{uuid.uuid4().hex}"
+    command = ["sbx", "run", "--rm", "--name", name, "--cpus", str(cpus), "--memory", memory,
+               "--pull", "never", str(PATHS['paths'](root).kits / runtime_kit(selection)), *sandbox_args]
+    if selection['agent'] == 'claude':
+        command.extend(['--', '--model', defaults['claude_model'], '--effort', defaults['claude_effort'],
+                        '--permission-mode', 'bypassPermissions', *selection['launcher_pi_args'], *selection['pi_args']])
+        return command
+    if selection['provider'] == 'chatgpt' and not metadata_only(selection):
+        command.extend(['-e', 'PISB_CODEX_REQUIRED=1'])
+    model = defaults[PROVIDER_FIELDS[selection["provider"]]]
+    command.extend(["--", "--model", model, "--thinking", defaults["thinking"],
+                    *selection["launcher_pi_args"], *selection["pi_args"]])
+    return command
+
+
+def main() -> int:
+    if len(sys.argv) < 2:
+        print("pisb-run: expected pi, pi-raw, pi-full, pi-tools or pi-commandcode", file=sys.stderr); return 1
+    flavor, arguments = sys.argv[1], sys.argv[2:]
+    if arguments in (["--help"], ["-h"]):
+        print(HELP); return 0
+    try:
+        defaults = load_defaults(ROOT)
+        selection = parse_selection(flavor, arguments, defaults)
+        if selection['help']: print(HELP); return 0
+        ensure_supported(selection)
+        validate_workspace(selection['workspaces'])
+        identifier = require_claude_ready(ROOT, selection) if selection['agent'] == 'claude' else require_chatgpt_ready(ROOT, selection)
+        command = build_command(ROOT, flavor, arguments, defaults)
+        if identifier:
+            boundary = command.index('--')
+            variable = 'PISB_EXPECTED_CLAUDE_ID' if selection['agent'] == 'claude' else 'PISB_EXPECTED_CODEX_ID'
+            command[boundary:boundary] = ['-e', f'{variable}={identifier}']
+        agent_flavor = 'claude' if selection['agent'] == 'claude' else RUNTIME_KIT
+        runpy.run_path(str(ROOT / 'bin/pisb-prepare-kit'))['prepare'](ROOT, agent_flavor, selection['toolset'], selection['image_version'])
+        name = command[command.index('--name') + 1]
+        cpus = command[command.index('--cpus') + 1]; memory = command[command.index('--memory') + 1]
+        print(f"pisb: disposable {name} ({cpus} CPUs, {memory}); agent={selection['agent']} provider={selection['provider']} tools={selection['toolset']}; guest state is removed on exit.", file=sys.stderr, flush=True)
+        os.execvp(command[0], command)
+    except (OSError, ValueError) as error:
+        print(f"pisb-run: {error}", file=sys.stderr); return 1
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

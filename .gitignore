@@ -1,0 +1,10 @@
+.run/
+__pycache__/
+*.py[cod]
+.DS_Store
+/defaults.json
+/NOTES.md
+/checks/*-project/*.png
+/checks/*-project/*report*.json
+/checks/*-project/guard-*.json
+/checks/base-audit-project/nested-result.txt

@@ -1,0 +1,19 @@
+{
+  "version": "2.1.317",
+  "baseImage": "docker.io/local/agent-sbx-pi-commandcode:dev",
+  "baseImageId": "sha256:dc875cb6563cdb0ba5bc0dd444ff1c0844b68df86412ca899d4c70c9715fa12e",
+  "artifacts": {
+    "claude-code-linux-arm64": {
+      "url": "https://registry.npmjs.org/@anthropic-ai/claude-code-linux-arm64/-/claude-code-linux-arm64-2.1.317.tgz",
+      "integrity": "sha512-awlwqIvbePCG9zVrlBm5L/3eELJmGJThom+1QgHeBK5N9F1dFpyBQP9M5A8s0PAaWBbLwDIm9SHVmZ6j/TftbA==",
+      "binarySha256": "563a0d60ad0c223d9415768210997acb0f7134ea51dc3c238e88bc2e18ddeefa",
+      "binaryBytes": 331212056
+    },
+    "claude-code-darwin-arm64": {
+      "url": "https://registry.npmjs.org/@anthropic-ai/claude-code-darwin-arm64/-/claude-code-darwin-arm64-2.1.317.tgz",
+      "integrity": "sha512-Xnf9K4aGBuoYaODmEZ0o/lRvuYUCv2ZIDP+AXv15WVITryGgrsSA7CFL7KH+43kC6WhK8i6oysF6EbGdgBW4Aw==",
+      "binarySha256": "09f153b46b5df9e8b3454716d682a91901de020cbca630f61dec1a015b32b5e9",
+      "binaryBytes": 312806400
+    }
+  }
+}

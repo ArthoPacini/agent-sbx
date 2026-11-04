@@ -1,0 +1,27 @@
+{
+  "playwright": "1.64.1",
+  "image": "docker.io/local/agent-sbx-full:browser-v2",
+  "imageId": "sha256:6f25b410cc022e73619891e368f276bc57a56db665dfc683e74fd564861bee00",
+  "parentImage": "docker.io/local/agent-sbx-full:tools-v1",
+  "parentImageId": "sha256:18249a77fdd5554913f1de812482c7c84e0a15c55e2be7ee0f660792581a8ea7",
+  "browsers": [
+    {
+      "name": "chromium",
+      "revision": "1248",
+      "installByDefault": true,
+      "browserVersion": "156.0.8078.4",
+      "title": "Chrome for Testing"
+    },
+    {
+      "name": "chromium-headless-shell",
+      "revision": "1248",
+      "installByDefault": true,
+      "browserVersion": "156.0.8078.4",
+      "title": "Chrome Headless Shell"
+    }
+  ],
+  "installedPlatforms": [
+    "linux-arm64"
+  ],
+  "browserCache": "/opt/pisb-browsers"
+}

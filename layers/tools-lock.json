@@ -1,0 +1,14 @@
+{
+  "rawImageId": "sha256:8fe6356de6404564df79d9a4a9964b4d662dc7ad32edb9c7df1b7699868d8b0b",
+  "yq": {
+    "version": "v4.54.1",
+    "url": "https://github.com/mikefarah/yq/releases/download/v4.54.1/yq_linux_arm64",
+    "sha256": "189088da0c6429ec5178dfaab1a114805f6cab0b61b165ab236efedf1d57a71b"
+  },
+  "ruff": {
+    "version": "0.17.3",
+    "wheel": "https://files.pythonhosted.org/packages/3d/66/283e39734f66c8a5ebaa93c22eb7b7515779a0b1d5a5c0ad20e05c0edb41/ruff-0.17.3-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
+    "wheelSha256": "ab5fa7ed5ce18554ea69d850ad162cbaa0c85fc47c08d83a569f806681c9a6ad",
+    "binarySha256": "d701664aa6cb9612358ceafd2418220d3218ea8f9a9c9cce97d98216130fa270"
+  }
+}

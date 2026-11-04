@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Drive real curses arrow/Enter/back/cancel UI in PTY. Dry-run ONLY; no guests/builds."""
+import errno,fcntl,json,os,pty,re,select,signal,struct,sys,termios,time
+from pathlib import Path
+ROOT=Path(__file__).resolve().parent.parent
+
+
+def drive(mode):
+    pid,fd=pty.fork()
+    if pid==0:
+        os.environ['TERM']='xterm-256color'
+        os.execv(sys.executable,[sys.executable,str(ROOT/'bin/pisbl'),str(ROOT/'checks/base-audit-project'),'--dry-run'])
+    fcntl.ioctl(fd,termios.TIOCSWINSZ,struct.pack('HHHH',35,125,0,0))
+    output=bytearray();step=0;deadline=time.monotonic()+45;finished=False
+    try:
+        while time.monotonic()<deadline:
+            ready,_,_=select.select([fd],[],[],0.1)
+            if ready:
+                try:chunk=os.read(fd,65536)
+                except OSError as exc:
+                    if exc.errno==errno.EIO:finished=True;break
+                    raise
+                if not chunk:finished=True;break
+                output.extend(chunk)
+            text=output.decode(errors='replace')
+            if step==0 and 'Tool tier' in text:
+                os.write(fd,b'\x1b' if mode=='cancel' else (b'\x1bOB\r' if mode=='cached' else b'\x1bOA\r'));step=1
+            elif step==1 and 'Agent /' in text:
+                os.write(fd,b'\x1bOB\x1bOB\x1bOB\r' if mode=='cached' else b'\r');step=2
+            elif step==2 and 'Cached image' in text:
+                os.write(fd,b'\r' if mode=='cached' else b'\x1bOB\r');step=3
+        if not finished:os.kill(pid,signal.SIGTERM);raise RuntimeError('Local dry-run TUI timed out')
+        _,status=os.waitpid(pid,0)
+        assert os.waitstatus_to_exitcode(status)==0
+        text=re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]','',output.decode(errors='replace'))
+        if mode=='cancel':assert 'Cancelled; no sandbox/build started.' in text
+        elif mode=='cached':
+            matches=[]
+            for index,ch in enumerate(text):
+                if ch!='{':continue
+                try:data,_=json.JSONDecoder().raw_decode(text[index:])
+                except ValueError:continue
+                if isinstance(data,dict) and 'selection' in data:matches.append(data)
+            assert matches and matches[-1]['selection']=={'tier':'full','profile':'claude','image_version':'pinned'}
+            assert matches[-1]['sandboxStarted'] is False
+        else:assert 'Plan only: no build/network/launch.' in text and '"kernelUpdated": false' in text
+        print(json.dumps({'mode':mode,'result':'PASS','actualArrowEnterKeys':mode!='cancel','cancelKey':mode=='cancel',
+                          'realBuildOrGuestStarted':False}))
+    finally:os.close(fd)
+
+
+if __name__=='__main__':
+    for mode in ('cached','update-plan','cancel'):drive(mode)

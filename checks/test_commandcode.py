@@ -1,0 +1,87 @@
+"""Review/package/kit checks only; no real credentials, network or model calls."""
+
+import hashlib
+import json
+from pathlib import Path
+import runpy
+import tarfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parent.parent
+FLAVOR = ROOT / 'flavors/pi-commandcode'
+ARTIFACT = FLAVOR / 'vendor/pi-commandcode-provider-0.7.3.tgz'
+SHA512 = 'dceeeb916c132179c888f28bc8ebb6214f6aecf4769abfcb550a8b7cdc2d37dc7daa71be4af37df2ed7b3f330c53ffb14fc4eaa0617f907cfc55acbcd12156cd'
+RENDERER = runpy.run_path(str(ROOT / 'bin/pisb-prepare-kit'))
+RUNNER = runpy.run_path(str(ROOT / 'bin/pisb-run'))
+
+
+class CommandCodeTests(unittest.TestCase):
+    def test_published_artifact_integrity_and_build_pin(self):
+        self.assertEqual(hashlib.sha512(ARTIFACT.read_bytes()).hexdigest(), SHA512)
+        self.assertIn(SHA512, (FLAVOR / 'Dockerfile').read_text())
+
+    def test_package_is_exact_version_without_duplicate_runtime_dependencies(self):
+        with tarfile.open(ARTIFACT, 'r:gz') as archive:
+            metadata = json.load(archive.extractfile('package/package.json'))
+            self.assertEqual(metadata['name'], 'pi-commandcode-provider')
+            self.assertEqual(metadata['version'], '0.7.3')
+            self.assertFalse(metadata.get('dependencies'))
+            self.assertEqual(metadata['pi']['extensions'], ['./index.ts'])
+            self.assertIsNotNone(archive.getmember('package/LICENSE'))
+            index = archive.extractfile('package/index.ts').read()
+            self.assertEqual(hashlib.sha256(index).hexdigest(),
+                             'a6031864e1d0693575b1526b3bda75d0e1972edc3da2ab6479525bdddddf210b')
+
+    def test_artifact_has_no_path_escapes_or_links(self):
+        with tarfile.open(ARTIFACT, 'r:gz') as archive:
+            for member in archive.getmembers():
+                self.assertTrue(member.name.startswith('package/'))
+                self.assertNotIn('..', Path(member.name).parts)
+                self.assertFalse(Path(member.name).is_absolute())
+                self.assertFalse(member.issym() or member.islnk())
+
+    def test_kit_loads_only_explicit_commandcode_extension(self):
+        spec = RENDERER['render_spec'](ROOT, 'pi-commandcode')
+        entrypoint=spec['sandbox']['entrypoint']
+        self.assertEqual(entrypoint[:2],['bash','-c'])
+        self.assertIn('codex-bootstrap.mjs && exec pi --extension /opt/pi-commandcode/index.ts',entrypoint[2])
+        self.assertNotIn('--api-key',entrypoint[2])
+        self.assertEqual(spec['sandbox']['image'], 'docker.io/local/agent-sbx-base:tools-v1')
+        self.assertNotIn('resources', spec['sandbox'])
+        self.assertNotIn('environment', spec)
+        self.assertNotIn('volumes', spec)
+        files=spec['setup']['files']
+        executable_files=[f for f in files if '/pisb/reference/' not in f['path']]
+        self.assertEqual({f['path'] for f in executable_files},{'/home/agent/.pi/agent/settings.json',
+            '/home/agent/.local/share/pisb/codex-bootstrap.mjs'})
+        self.assertTrue(any(f['path'].endswith('/reference/pi.md') for f in files))
+        self.assertTrue(all(f['mode']=='0600' for f in files))
+        self.assertFalse(any(f['path'].endswith('/auth.json') for f in files))
+        self.assertEqual([c['service'] for c in spec['credentials']], ['openrouter'])
+        self.assertFalse(spec['credentials'][0]['required'])
+        self.assertIn('api.commandcode.ai:443', spec['permissions']['network']['allow'])
+        self.assertFalse(any('*' in host for host in spec['permissions']['network']['allow']))
+
+    def test_context_preserves_common_and_subscription_guidance(self):
+        content = RENDERER['render_spec'](ROOT, 'pi-commandcode')['agentInstructions']['content']
+        self.assertIn('# Shared Docker Sandboxes guidance', content)
+        self.assertIn('# pi-commandcode flavour', content)
+        self.assertIn('GOAT', content)
+        self.assertIn('Real credentials/refresh remain host-side', content)
+
+    def test_new_flavour_keeps_defaults_and_disposable_resource_contract(self):
+        defaults = RUNNER['load_defaults'](ROOT)
+        before = dict(defaults)
+        command = RUNNER['build_command'](ROOT, 'pi-commandcode', [], defaults)
+        self.assertIn(str(ROOT / '.run/kits/pi-commandcode'), command)
+        self.assertEqual(command[command.index('--pull') + 1], 'never')
+        self.assertIn('--rm', command)
+        self.assertEqual(command[command.index('--cpus') + 1], str(defaults['cpus']))
+        self.assertEqual(command[command.index('--model') + 1], defaults['commandcode_model'])
+        self.assertEqual(defaults, before)
+        self.assertTrue(defaults['commandcode_model'].startswith('commandcode/'))
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Explicit IMAGE apt refresh, never host/kernel/agent-version updates or pruning."""
+import argparse,datetime,errno,fcntl,json,os,pty,re,runpy,select,shutil,signal,struct,subprocess,sys,termios,time,uuid
+from pathlib import Path
+ROOT=Path(__file__).resolve().parent.parent
+IMAGES=runpy.run_path(str(ROOT/'lib/pisb_images.py'))
+PATHS=runpy.run_path(str(ROOT/'lib/pisb_paths.py'))
+
+HEALTH='''import json,subprocess,platform
+from pathlib import Path
+versions={}
+for name,args in [('pi',['pi','--version']),('claude',['/usr/local/bin/claude','--version']),('node',['node','--version']),('python',['python3','--version']),('compose',['docker','compose','version','--short'])]:
+ r=subprocess.run(args,capture_output=True,text=True,timeout=20);assert r.returncode==0
+ versions[name]=(r.stdout+r.stderr).strip()
+versions['commandcode']=json.loads(Path('/opt/pi-commandcode/package.json').read_text())['version']
+print(json.dumps({'health':'PASS','versions':versions,'kernel':platform.release()}))
+'''
+
+
+def update_plan(root,tier):
+    selected=IMAGES['resolve'](root,tier)
+    return {'tier':tier,'parentImage':selected['image'],
+      'action':'apt-get update + upgrade + autoremove + clean inside NEW image',
+      'fullUpgrade':False,'purge':False,'pinnedApplicationsChanged':False,'hostPackagesOrRuntimeUpdated':False,
+      'kernelUpdated':False,'oldImagesDeleted':False,'registryChanged':False,'externalNetwork':True,
+      'note':'Only configured apt repositories. upgrade cannot remove packages; no full-upgrade/dist-upgrade, --purge, app/browser re-pin or host sbx/Docker/kernel upgrade.'}
+
+
+def apt_refresh_dockerfile(snapshot):
+    """Conservative apt hygiene; no full-upgrade/purge/sudo. Used only by explicit refresh."""
+    return ('FROM '+snapshot+'\nUSER root\n'
+        'RUN apt-get update \\\n'
+        ' && DEBIAN_FRONTEND=noninteractive apt-get -y upgrade \\\n'
+        ' && DEBIAN_FRONTEND=noninteractive apt-get -y autoremove \\\n'
+        ' && apt-get clean \\\n'
+        ' && rm -rf /var/lib/apt/lists/*\n'
+        'USER agent\n')
+
+
+def run(command,log,**options):
+    with log.open('ab') as output:
+        result=subprocess.run(command,stdout=output,stderr=subprocess.STDOUT,**options)
+    if result.returncode:raise RuntimeError('Image update command failed; inspect public build log before retry')
+
+
+def docker_health(image):
+    result=subprocess.run(['docker','run','--rm','--pull','never','-i','--network','none','--entrypoint','python3',image,'-'],
+                          input=HEALTH,text=True,capture_output=True,timeout=90)
+    if result.returncode:raise RuntimeError('Credential-free version check failed')
+    data=json.loads(result.stdout)
+    if data.get('health')!='PASS':raise RuntimeError('Invalid image health result')
+    return data
+
+
+def inventory():return json.loads(subprocess.check_output(['sbx','ls','--json'],text=True,timeout=20))
+
+
+def sandbox_health(root,image,folder,tier):
+    spec={'schemaVersion':'2','kind':'sandbox','name':'os-refresh-health',
+      'sandbox':{'image':image,'entrypoint':['python3','/home/agent/pisb-image-health.py']},
+      'agentInstructions':{'filename':'AGENTS.md','content':'Public image health only; no model or credentials.'},
+      'setup':{'files':[{'path':'/home/agent/pisb-image-health.py','content':HEALTH,'mode':'0600'}]}}
+    spec['setup']['files'][0]['content']+='''\nimport time
+for attempt in range(30):
+ r=subprocess.run(['docker','info','--format','{{.ServerVersion}}'],capture_output=True,text=True,timeout=5)
+ if r.returncode==0:break
+ time.sleep(1)
+assert r.returncode==0
+print(json.dumps({'privateDockerHealth':'PASS','serverVersion':r.stdout.strip()}))
+'''
+    if tier=='full':
+        spec['setup']['files'][0]['content']+='''\nr=subprocess.run(['pisb-browser','https://example.com','--text-limit','0'],capture_output=True,text=True,timeout=60)
+assert r.returncode==0
+browser=json.loads(r.stdout);assert browser['status']==200 and browser['tlsVerification'] is True
+print(json.dumps({'browserHealth':'PASS','strictTls':True}))
+'''
+    kit=folder/'health-kit';kit.mkdir();(kit/'spec.yaml').write_text(json.dumps(spec,indent=2)+'\n')
+    workspace=folder/'health-workspace';workspace.mkdir()
+    defaults=json.loads(PATHS['paths'](root).defaults.read_text())
+    name='pisb-update-'+uuid.uuid4().hex;baseline={r['name']:r['id'] for r in inventory()}
+    command=['sbx','run','--rm','--name',name,'--cpus',str(defaults['cpus']),'--memory',defaults['memory'],'--pull','never',str(kit),str(workspace)]
+    pid,fd=pty.fork()
+    if pid==0:os.environ['TERM']='xterm-256color';os.execvp(command[0],command)
+    fcntl.ioctl(fd,termios.TIOCSWINSZ,struct.pack('HHHH',35,180,0,0));out=bytearray();done=False;deadline=time.monotonic()+150
+    try:
+        while time.monotonic()<deadline:
+            ready,_,_=select.select([fd],[],[],0.2)
+            if ready:
+                try:chunk=os.read(fd,65536)
+                except OSError as exc:
+                    if exc.errno==errno.EIO:done=True;break
+                    raise
+                if not chunk:done=True;break
+                out.extend(chunk)
+        if not done:os.kill(pid,signal.SIGTERM);raise RuntimeError('Owned update health timed out; inventory before cleanup')
+        _,status=os.waitpid(pid,0);final={r['name']:r['id'] for r in inventory()}
+        if name in final or not all(final.get(k)==v for k,v in baseline.items()):raise RuntimeError('Update health guest cleanup mismatch')
+        text=re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]','',out.decode(errors='replace'));reports=[]
+        for index,ch in enumerate(text):
+            if ch!='{':continue
+            try:data,_=json.JSONDecoder().raw_decode(text[index:])
+            except ValueError:continue
+            if isinstance(data,dict):reports.append(data)
+        passed=next((r for r in reports if r.get('health')=='PASS'),None)
+        browser_ok=tier!='full' or any(r.get('browserHealth')=='PASS' for r in reports)
+        docker_ok=any(r.get('privateDockerHealth')=='PASS' for r in reports)
+        if os.waitstatus_to_exitcode(status)!=0 or not passed or not browser_ok or not docker_ok:
+            raise RuntimeError('Public sandbox health failed; arbitrary output withheld, old image unchanged')
+        return {'verified':True,'removed':True,'name':name,'kernel':passed['kernel'],'versions':passed['versions'],
+                'browserStrictTlsVerified':tier=='full','privateDockerVerified':True,'realModelCalls':0}
+    finally:os.close(fd)
+
+
+def refresh(root,tier):
+    plan=update_plan(root,tier);identifier=uuid.uuid4().hex
+    folder=PATHS['paths'](root).updates/identifier;folder.mkdir(parents=True)
+    (folder/'plan.json').write_text(json.dumps(plan,indent=2)+'\n')
+    parent=plan['parentImage']
+    metadata=json.loads(subprocess.check_output(['docker','image','inspect',parent],text=True,timeout=20))[0]
+    if shutil.disk_usage(folder).free<metadata['Size']*2:raise RuntimeError('Insufficient conservative update/export disk headroom; no pruning performed')
+    before=docker_health(parent)
+    stamp=datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+    image=f'docker.io/local/agent-sbx-{tier}:os-{stamp}-{identifier[:8]}'
+    snapshot=f'docker.io/local/agent-sbx-{tier}:parent-{identifier}'
+    subprocess.run(['docker','image','tag',metadata['Id'],snapshot],check=True)
+    context=folder/'context';context.mkdir()
+    (context/'Dockerfile').write_text(apt_refresh_dockerfile(snapshot))
+    print('Building a NEW apt-refreshed image; pinned apps/old images/host runtime remain unchanged.',flush=True)
+    print('Public build log: '+str(folder/'build.log'),flush=True)
+    run(['docker','build','--pull=false','--no-cache','--progress=plain','-t',image,str(context)],folder/'build.log',timeout=1800)
+    after=docker_health(image)
+    for app in ('pi','claude','commandcode'):
+        if before['versions'][app]!=after['versions'][app]:raise RuntimeError('Pinned agent unexpectedly changed; image not offered for launch')
+    (folder/'public-health.json').write_text(json.dumps({'before':before,'after':after},indent=2)+'\n')
+    if tier=='full':
+        for filename in ('full-format-smoke.py','browser-smoke.py'):
+            result=subprocess.run(['docker','run','--rm','--pull','never','-i','--network','none','--entrypoint','python-docs',image,'-'],
+                input=(root/'checks'/filename).read_text(),text=True,capture_output=True,timeout=240)
+            if result.returncode:raise RuntimeError('Updated full format/browser fixture failed; old cache unchanged')
+            (folder/(filename+'.json')).write_text(result.stdout)
+    archive=folder/'image.tar'
+    run(['docker','image','save','-o',str(archive),image],folder/'export.log',timeout=600)
+    run(['sbx','template','load',str(archive)],folder/'import.log',timeout=600)
+    live=sandbox_health(root,image,folder,tier)
+    image_id=subprocess.check_output(['docker','image','inspect','--format','{{.Id}}',image],text=True).strip()
+    row={'id':identifier,'tier':tier,'image':image,'imageId':image_id,'parentImage':parent,'parentImageId':metadata['Id'],
+      'verified':True,'templateLoaded':True,'created':stamp,'kind':'apt-os-refresh','agentVersions':after['versions'],
+      'sandboxHealth':live,'kernelUpdated':False,'pinnedApplicationsChanged':False}
+    history_path=PATHS['paths'](root).history
+    history_path.parent.mkdir(parents=True,exist_ok=True)
+    existing=json.loads(history_path.read_text()) if history_path.exists() else {'version':1,'images':[]}
+    if existing.get('version')!=1 or not isinstance(existing.get('images'),list):raise ValueError('Invalid history; not overwriting it')
+    existing['images'].append(row)
+    temporary=history_path.with_suffix('.tmp');temporary.write_text(json.dumps(existing,indent=2)+'\n');temporary.replace(history_path)
+    (folder/'verified.json').write_text(json.dumps(row,indent=2)+'\n')
+    print('New verified image cached. Previous images kept; no default registry change.',flush=True)
+    return row
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--tier',required=True,choices=['raw','base','full'])
+    parser.add_argument('--dry-run',action='store_true',help='public plan ONLY; no build/network/guest')
+    parser.add_argument('--yes',action='store_true',help='explicitly confirm NEW image apt refresh')
+    args=parser.parse_args();plan=update_plan(ROOT,args.tier)
+    print(json.dumps(plan,indent=2))
+    if args.dry_run:return 0
+    if not args.yes:
+        if not sys.stdin.isatty() or input('Build/test/cache this new image (minutes/GB, old kept)? [y/N] ').lower()!='y':return 0
+    try:row=refresh(ROOT,args.tier);print(json.dumps({'verifiedImageVersion':row['id'],'tier':row['tier'],'image':row['image']},indent=2));return 0
+    except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as exc:
+        print('Image refresh stopped; old cached choices unchanged. '+str(exc),file=sys.stderr);return 1
+
+
+if __name__=='__main__':raise SystemExit(main())

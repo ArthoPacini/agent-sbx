@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""User-private registration: store an immutable host-only OAuth resolver in sbx.
+
+This utility NEVER reads/resolves tokens. It passes literal code (not its own
+writable path) to sbx. Only sbx's private host consumer executes that code.
+"""
+import argparse
+import json
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+
+SDK_ROOT = Path('/opt/homebrew/lib/node_modules/@earendil-works/pi-coding-agent')
+NODE = '/opt/homebrew/bin/node'
+REVIEWED_SDK_VERSION = '0.99.1'
+
+
+def resolver_command(auth_dir: Path | None = None) -> str:
+    # Public installed package metadata only, NOT user auth/settings/models.
+    version = json.loads((SDK_ROOT / 'package.json').read_text())['version']
+    if version != REVIEWED_SDK_VERSION:
+        raise ValueError('Host Pi SDK differs from the reviewed version; re-review and fake-test before registering a resolver')
+    auth_dir = auth_dir or Path.home() / '.pi/agent'
+    code = '''
+import { readFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
+try {
+  const root = SDK_ROOT_LITERAL;
+  const metadata = JSON.parse(await readFile(root + "/package.json", "utf8"));
+  if (metadata.version !== SDK_VERSION_LITERAL) throw new Error("SDK changed");
+  const { ModelRuntime } = await import(pathToFileURL(root + "/dist/index.js").href);
+  const signal = AbortSignal.timeout(15000);
+  const runtime = await ModelRuntime.create({
+    authPath: process.env.PI_CODING_AGENT_DIR + "/auth.json",
+    modelsPath: null, allowModelNetwork: false, refreshOnCreate: false, signal,
+  });
+  const records = await runtime.listCredentials({ signal });
+  if (!records.some(item => item.providerId === "openai" && item.type === "oauth"))
+    throw new Error("No OpenAI OAuth login");
+  const result = await runtime.getAuth("openai", { minOAuthValidityMs: 600000, signal });
+  const bearer = result?.auth?.apiKey;
+  if (typeof bearer !== "string" || !bearer.trim() || bearer.startsWith("sk-")
+      || bearer.startsWith("sbx-") || bearer === "proxy-managed")
+    throw new Error("Not a usable OAuth bearer");
+  process.stdout.write(bearer.trim() + "\\n");
+} catch {
+  // Do not include inner errors, responses, headers, paths or credential values.
+  process.stderr.write("ChatGPT OAuth source is not ready; check host OpenAI account login or re-review SDK version.\\n");
+  process.exitCode = 1;
+}
+'''.replace('SDK_ROOT_LITERAL', json.dumps(str(SDK_ROOT))).replace('SDK_VERSION_LITERAL', json.dumps(version))
+    return shlex.join(['/usr/bin/env', '-u', 'NODE_OPTIONS', '-u', 'NODE_PATH', '-u', 'OPENAI_API_KEY',
+                       '-u', 'DEBUG', '-u', 'NODE_DEBUG', '-u', 'NODE_DEBUG_NATIVE',
+                       'PI_CODING_AGENT_DIR=' + str(auth_dir), 'PI_OFFLINE=1', NODE,
+                       '--input-type=module', '--eval', code])
+
+
+def registration_command() -> list[str]:
+    return ['sbx', 'secret', 'set-custom', '--host', 'api.openai.com', '--env', 'OPENAI_API_KEY',
+            '--command', resolver_command(), '--refresh', '5m']
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--describe', action='store_true', help='metadata-only review; do NOT register or resolve a credential')
+    args = parser.parse_args()
+    try:
+        command = registration_command()
+    except (OSError, ValueError):
+        print('pisb-register-chatgpt: host SDK unavailable or changed; re-review and run isolated tests before registration.', file=sys.stderr)
+        return 1
+    if args.describe:
+        version = json.loads((SDK_ROOT / 'package.json').read_text())['version']
+        print(json.dumps({'host': 'api.openai.com', 'guestEnvironment': 'OPENAI_API_KEY (placeholder only)',
+                          'credentialType': 'host Pi openai OAuth only', 'trustedSdkRoot': str(SDK_ROOT),
+                          'registeredSdkVersion': version, 'modelsConfigLoaded': False,
+                          'settingsOrExtensionsLoaded': False, 'projectHelperInResolver': False,
+                          'minValidity': '10m', 'hostCacheRefresh': '5m', 'tokenResolved': False}, indent=2))
+        return 0
+    print('Registering a HOST-ONLY OAuth source. No token value is shown or passed to a guest.', flush=True)
+    # No capture/tee/file: sbx alone consumes resolver stdout in its private host process.
+    return subprocess.run(command, check=False).returncode
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

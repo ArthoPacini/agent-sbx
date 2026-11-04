@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""USER-PRIVATE Mac bootstrap: official setup-token, then hidden sbx registration.
+
+NEVER execute normal mode through the assistant: the official command prints a
+real token to the user's private terminal. --describe is metadata-only.
+No global installation, host auth-file lookup, token capture, tee or token file.
+"""
+import argparse
+import hashlib
+import json
+import re
+import runpy
+import uuid
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT=Path(__file__).resolve().parent.parent
+PATHS=runpy.run_path(str(ROOT/'lib/pisb_paths.py'))
+VERSION='2.1.317'
+BINARY=Path.home()/'.local/share/agent-sbx-bootstrap/claude'/VERSION/'claude'
+
+
+def checked_binary(binary=BINARY):
+    lock=json.loads((ROOT/'flavors/base/claude-lock.json').read_text())
+    if lock['version']!=VERSION:raise ValueError('Bootstrap version differs from reviewed pin')
+    expected=lock['artifacts']['claude-code-darwin-arm64']['binarySha256']
+    if binary.is_symlink() or hashlib.sha256(binary.read_bytes()).hexdigest()!=expected:
+        raise ValueError('Private bootstrap binary differs from verified artifact')
+    return binary
+
+
+def isolated_env(directory):
+    # Do not inherit keys, cloud providers, Node loaders/debug options, or old Claude config.
+    return {'HOME':str(directory),'TMPDIR':str(directory),'PATH':'/usr/bin:/bin:/usr/sbin:/sbin',
+            'CLAUDE_CONFIG_DIR':str(directory/'.claude'),'DISABLE_UPDATES':'1','DISABLE_AUTOUPDATER':'1',
+            'DISABLE_TELEMETRY':'1','DISABLE_ERROR_REPORTING':'1',
+            'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC':'1'}
+
+
+def read_identifier(path):
+    if path.is_symlink():raise ValueError('Public metadata cannot be a symlink')
+    data=json.loads(path.read_text())
+    if (not isinstance(data,dict) or set(data)!={'version','id'} or data['version']!=1
+        or not isinstance(data['id'],str) or not re.fullmatch(r'[a-f0-9]{32}',data['id'])):
+        raise ValueError('Only a public placeholder ID belongs here')
+    return data['id']
+
+
+def storage_command(identifier):
+    if not re.fullmatch(r'[a-f0-9]{32}',identifier):raise ValueError('Invalid public ID')
+    # All flags are PUBLIC configuration. Omitted value means hidden user input.
+    return ['sbx','secret','set-custom','--host','api.anthropic.com','--env','CLAUDE_CODE_OAUTH_TOKEN',
+            '--placeholder','sk-ant-oat01-pisb-'+identifier]
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--describe',action='store_true',help='verify public binary hash and display metadata; no auth or storage')
+    parser.add_argument('--store-only',action='store_true',help='private retry/renewal storage prompt only; do not generate another token')
+    args=parser.parse_args()
+    seed=PATHS['paths'](ROOT).auth/'claude-placeholder-id.json'
+    try:
+        binary=checked_binary()
+        identifier=read_identifier(seed) if seed.exists() else None
+    except (OSError,ValueError,KeyError):
+        print('Private Claude bootstrap unavailable/changed; stop and review public artifacts.',file=sys.stderr);return 1
+    if args.describe:
+        print(json.dumps({'version':VERSION,'binary':str(binary),'hashVerified':True,
+          'globalInstall':False,'oldConfigRead':False,'tokenGenerated':False,'secretStored':False,
+          'plannedHost':'api.anthropic.com','guestEnv':'CLAUDE_CODE_OAUTH_TOKEN (placeholder only)'},indent=2))
+        return 0
+    if sys.platform!='darwin' or not sys.stdin.isatty() or not sys.stdout.isatty():
+        print('Run this privately in an interactive Mac terminal, not a guest/pipe/assistant tool.',file=sys.stderr);return 1
+    if not shutil.which('sbx'):
+        print('sbx not on PATH; stop before token generation.',file=sys.stderr);return 1
+    if not args.store_only:
+        print('PRIVATE HOST STEP: official Claude setup-token opens your browser and prints a one-year token here.')
+        print('Use your Claude subscription, NOT Console/API-key billing. No prompt/model request is sent.')
+        print('Do not paste token, login codes or callback URLs into chat. Existing Claude/Docker login stays untouched.')
+        print('Copy ONLY the generated token for the following hidden host prompt.',flush=True)
+        with tempfile.TemporaryDirectory(prefix='pisb-claude-auth-') as directory:
+            result=subprocess.run([str(binary),'setup-token'],cwd=directory,
+                env=isolated_env(Path(directory)),check=False)  # NO capture/log/file; private terminal only.
+            if result.returncode:
+                print('Official private authentication did not finish; no secret registration attempted.',file=sys.stderr)
+                return result.returncode
+    if identifier is None:
+        identifier=uuid.uuid4().hex
+        seed.parent.mkdir(parents=True,exist_ok=True)
+        with seed.open('x') as output:json.dump({'version':1,'id':identifier},output);output.write('\n')
+    print('\nNext is the HOST secret manager hidden-input prompt. Paste ONLY the token there, never in a command.')
+    print('The generated sk-ant-oat01-pisb-* placeholder is NOT a real token. First activation/account changes require smoke verification; no per-guest login.',flush=True)
+    return subprocess.run(storage_command(identifier),check=False).returncode
+
+
+if __name__=='__main__':raise SystemExit(main())

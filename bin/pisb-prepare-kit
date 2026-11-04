@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Render common + flavour instructions into a local v2 kit; never build/run it."""
+
+import argparse
+import json
+from pathlib import Path
+import re
+import runpy
+
+
+ROOT = Path(__file__).resolve().parent.parent
+IMAGES = runpy.run_path(str(ROOT / 'lib/pisb_images.py'))
+PATHS = runpy.run_path(str(ROOT / 'lib/pisb_paths.py'))
+
+
+def canonical_toolset(toolset):
+    toolset = {'docs': 'full', 'ocr': 'full'}.get(toolset, toolset)
+    if toolset not in {'raw', 'base', 'full'}:
+        raise ValueError('toolset must be raw, base or full (docs/ocr alias full)')
+    return toolset
+
+
+def render_spec(root: Path, flavor: str, toolset: str = 'base', image_version: str = 'pinned') -> dict:
+    """Read only this project's reviewed descriptor and instruction fragments."""
+    if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", flavor):
+        raise ValueError("flavour must contain lowercase letters/digits separated by hyphens")
+    toolset = canonical_toolset(toolset)
+    directory = root / "flavors" / flavor
+    spec = json.loads((directory / "spec.template.json").read_text(encoding="utf-8"))
+    if spec.get("schemaVersion") != "2" or spec.get("kind") != "sandbox":
+        raise ValueError("this renderer currently supports v2 sandbox kits only")
+    common = (root / "agents" / "common.md").read_text(encoding="utf-8").strip()
+    context = (directory / ('CLAUDE.md' if flavor == 'claude' else 'AGENTS.md')).read_text(encoding='utf-8').strip()
+    profile = spec.setdefault("agentInstructions", {})
+    profile.setdefault("filename", "AGENTS.md")
+    fragments = [common]
+    reference_names = []
+    if flavor in {'pi-commandcode', 'claude'}:
+        tier = json.loads((root / 'layers/tiers.json').read_text(encoding='utf-8'))[toolset]
+        spec['sandbox']['image'] = IMAGES['resolve'](root,toolset,image_version)['image']
+        for filename in tier['instructions']:
+            if filename not in {'tools-raw.md', 'tools-base.md', 'tools-full.md', 'tools-browser.md'}:
+                raise ValueError('Unexpected capability fragment')
+            fragments.append((root / 'agents' / filename).read_text(encoding='utf-8').strip())
+        reference_names = ['environment.md', *tier['instructions'], 'claude.md' if flavor == 'claude' else 'pi.md']
+        if toolset != 'base':spec['name'] += '-' + toolset
+        if image_version != 'pinned':
+            spec['name'] += '-os-' + image_version
+            fragments.append('# Selected cached OS refresh\n\nThis is a validated apt-refreshed image, not the original pinned cache. '
+                'Versions in baseline capability inventories are reference versions; check actual apt-managed runtimes/tools with --version. '
+                'Pinned agent/application components remain unchanged. The microVM kernel is managed by the runtime, not image apt.')
+    elif toolset != 'base':
+        raise ValueError('Historical flavour only supports its original base recipe')
+    fragments.append(context)
+    profile['content'] = '\n\n---\n\n'.join(fragments) + '\n'
+    if flavor == 'pi-commandcode':
+        # Guest-only code, not a host credential helper. No personal data is rendered.
+        spec.setdefault('setup', {}).setdefault('files', []).append({
+            'path': '/home/agent/.local/share/pisb/codex-bootstrap.mjs',
+            'content': (root / 'guest/codex-bootstrap.mjs').read_text(encoding='utf-8'),
+            'mode': '0600',
+        })
+    elif flavor == 'claude':
+        spec.setdefault('setup', {}).setdefault('files', []).append({
+            'path': '/home/agent/.local/share/pisb/claude-entry.mjs',
+            'content': (root / 'guest/claude-entry.mjs').read_text(encoding='utf-8'),
+            'mode': '0600',
+        })
+    for filename in reference_names:
+        # Plain guest-local reference docs: no @imports/discovery or automatic prompt expansion.
+        spec.setdefault('setup', {}).setdefault('files', []).append({
+            'path': '/home/agent/.local/share/pisb/reference/' + filename,
+            'content': (root / 'agents/reference' / filename).read_text(encoding='utf-8'),
+            'mode': '0600',
+        })
+    return spec
+
+
+def prepare(root: Path, flavor: str, toolset: str = 'base', image_version: str = 'pinned') -> Path:
+    toolset = canonical_toolset(toolset)
+    spec = render_spec(root, flavor, toolset, image_version)
+    kit_name = IMAGES['kit_name'](flavor,toolset,image_version)
+    output = PATHS['paths'](root).kits / kit_name / 'spec.yaml'
+    output.parent.mkdir(parents=True, exist_ok=True)
+    # JSON is a YAML subset accepted by sbx. No host YAML package is required.
+    output.write_text(json.dumps(spec, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return output.parent
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("flavor", help="flavour directory, for example pi-tools")
+    parser.add_argument('--tools', default='base', choices=['raw', 'base', 'full', 'docs', 'ocr'])
+    parser.add_argument('--image-version',default='pinned')
+    args = parser.parse_args()
+    try:
+        kit = prepare(ROOT, args.flavor, args.tools, args.image_version)
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"pisb-prepare-kit: {error}\n")
+    print(kit)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

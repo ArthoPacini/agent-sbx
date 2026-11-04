@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""User-local versioned code installer. No credentials, network, images or RC edits.
+
+--dry-run writes NOTHING. --adopt-existing copies only allowlisted public metadata.
+Current source CLI remains usable; activation of existing Stow functions is separate.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import runpy
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import uuid
+
+ROOT=Path(__file__).resolve().parent.parent
+PATHS=runpy.run_path(str(ROOT/'lib/pisb_paths.py'))
+VERSION='0.1.0-stage'
+COMMANDS={'pisb':('pisb-run','pi'),'pisbr':('pisb-run','pi-raw'),
+          'pisbf':('pisb-run','pi-full'),'pisbl':('pisbl',)}
+MARKER='# managed by pisb installer v1'
+PUBLIC_AUTH={'codex-placeholder-id.json','claude-placeholder-id.json',
+             'chatgpt-verified.json','claude-verified.json','custom-placeholders.json'}
+DIRS=('bin','lib','agents','guest','layers','flavors','profiles','config')
+DOCS=('README.md','PRODUCT.md','INSTRUCTIONS.md','ARCHITECTURE.md','CLAUDE_CODE.md','CODEX_ACCOUNT.md','COMMANDCODE.md')
+HEALTH_FILES=('checks/full-format-smoke.py','checks/browser-smoke.py')
+
+
+def source_files(root):
+    result={}
+    for name in DIRS:
+        for p in sorted((root/name).rglob('*')):
+            if p.is_symlink():raise ValueError('Source runtime symlinks are not packaged')
+            if p.is_file() and '__pycache__' not in p.parts and p.suffix!='.pyc':result[str(p.relative_to(root))]=p
+    for name in (*DOCS,*HEALTH_FILES,'install.sh'):
+        p=root/name
+        if p.is_symlink():raise ValueError('Source file cannot be a symlink')
+        if p.is_file():result[name]=p
+    return result
+
+
+def release(root):
+    files=source_files(root)
+    hashes={name:hashlib.sha256(path.read_bytes()).hexdigest() for name,path in files.items()}
+    identity=hashlib.sha256(json.dumps(hashes,sort_keys=True).encode()).hexdigest()[:16]
+    return VERSION+'-'+identity,files,hashes
+
+
+def public_json(path,source):
+    if path.is_symlink() or not path.resolve().is_relative_to(source.resolve()):
+        raise ValueError('Adoption cannot follow paths outside the source checkout')
+    if path.stat().st_size>1024*1024:raise ValueError('Public metadata unexpectedly large')
+    return json.loads(path.read_text())
+
+
+def validate_defaults(data):
+    fields={'provider','model','commandcode_model','chatgpt_model','claude_model','claude_effort','thinking','cpus','memory'}
+    if not isinstance(data,dict) or set(data)!=fields:raise ValueError('Only non-secret model/resource settings can be adopted')
+    if data['provider'] not in {'commandcode','openrouter','chatgpt'}:raise ValueError('Invalid provider')
+    for key,prefix in [('model','openrouter/'),('commandcode_model','commandcode/'),('chatgpt_model','openai-codex/')]:
+        if not isinstance(data[key],str) or not data[key].startswith(prefix) or any(c.isspace() for c in data[key]):raise ValueError('Invalid public model ID')
+    if not isinstance(data['claude_model'],str) or '/' in data['claude_model'] or data['claude_model'].startswith(('sk-','-')):raise ValueError('Invalid native model')
+    if data['claude_effort'] not in {'low','medium','high','xhigh','max'}:raise ValueError('Invalid native effort')
+    if data['thinking'] not in {'off','minimal','low','medium','high','xhigh','max'}:raise ValueError('Invalid thinking')
+    if type(data['cpus']) is not int or data['cpus']<0 or not isinstance(data['memory'],str) or not re.fullmatch(r'[1-9][0-9]*[mg]',data['memory']):raise ValueError('Invalid resources')
+    return data
+
+
+def adoption(source):
+    if source is None:return {}
+    source=source.resolve()
+    # Read only this explicit checkout's app metadata, never native agent/auth stores.
+    if not (source/'bin/pisb-run').is_file():raise ValueError('Adoption source must be the existing application checkout')
+    result={}
+    if (source/'defaults.json').exists():result['config/defaults.json']=validate_defaults(public_json(source/'defaults.json',source))
+    for name in sorted(PUBLIC_AUTH):
+        p=source/'.run/auth'/name
+        if not p.exists():continue
+        data=public_json(p,source)
+        if not isinstance(data,dict):raise ValueError('Public auth metadata must be an object')
+        if name.endswith('placeholder-id.json'):
+            if set(data)!={'version','id'} or data['version']!=1 or not re.fullmatch(r'[a-f0-9]{32}',data.get('id','')):raise ValueError('Invalid public ID')
+        elif name=='claude-verified.json':
+            allowed={'verified','host','authMethod','apiProvider','placeholderId','nativeClaudeVersion','testedModelAlias','testedEffort','actualTokenExpiryBoundaryTested'}
+            if not set(data)<=allowed:raise ValueError('Unexpected field in public native readiness metadata')
+        elif name=='chatgpt-verified.json':
+            allowed={'verified','host','credentialType','sourceProvider','placeholderId','model','testedThinking','transport','actualRefreshExpiryBoundaryTested'}
+            if not set(data)<=allowed:raise ValueError('Unexpected field in public legacy readiness metadata')
+        else:
+            for row in data.values():
+                if not isinstance(row,dict) or not set(row)<={'host','env','placeholderName'}:raise ValueError('Unexpected placeholder registry field')
+                if not re.fullmatch(r'sbx-cs-[a-zA-Z0-9_-]+',row.get('placeholderName','')):raise ValueError('Not a public generated CC placeholder name')
+        result['state/auth/'+name]=data
+    p=source/'.run/updates/history.json'
+    if p.exists():
+        data=public_json(p,source)
+        if not isinstance(data,dict) or set(data)!={'version','images'} or data['version']!=1 or not isinstance(data['images'],list):raise ValueError('Invalid public image history')
+        allowed={'id','tier','image','imageId','parentImage','parentImageId','verified','templateLoaded','created','kind','agentVersions','sandboxHealth','kernelUpdated','pinnedApplicationsChanged'}
+        if any(not isinstance(row,dict) or not set(row)<=allowed for row in data['images']):raise ValueError('Unexpected image history field')
+        result['state/images/history.json']=data
+    return result
+
+
+def shim(data,arguments,python):
+    target=data/'current/bin'/arguments[0]
+    words=[str(python),str(target),*arguments[1:]]
+    return '#!/bin/sh\n'+MARKER+'\n# pisb-data-root: '+str(data)+'\nexec '+shlex.join(words)+' "$@"\n'
+
+
+def owned_shim(path,data=None):
+    if path.is_symlink():return False
+    try:
+        text=path.read_text()
+        return MARKER in text and (data is None or '# pisb-data-root: '+str(data)+'\n' in text)
+    except (OSError,UnicodeError):return False
+
+
+def hardware_defaults(root):
+    data=json.loads((root/'config/defaults.example.json').read_text())
+    data['cpus']=min(os.cpu_count() or 4,4)
+    try:total=os.sysconf('SC_PHYS_PAGES')*os.sysconf('SC_PAGE_SIZE')//(1024**3)
+    except (OSError,ValueError,KeyError):
+        try:total=int(subprocess.check_output(['/usr/sbin/sysctl','-n','hw.memsize'],text=True))//(1024**3)
+        except (OSError,ValueError,subprocess.SubprocessError):total=8
+    data['memory']=str(max(4,min(16,total//4)))+'g'
+    return validate_defaults(data)
+
+
+def receipt_path(layout):return layout.state/'install.json'
+
+
+def make_plan(root,env,source=None,bindir=None):
+    layout=PATHS['paths'](root,env=env,mode='xdg')
+    binpath=PATHS['absolute'](bindir or Path(env.get('HOME') or Path.home())/'.local/bin')
+    identity,files,hashes=release(root)
+    public=adoption(source)
+    collisions=[str(binpath/name) for name in COMMANDS if (binpath/name).exists() or (binpath/name).is_symlink() if not owned_shim(binpath/name,layout.data)]
+    receipt_file=receipt_path(layout)
+    if receipt_file.exists():
+        receipt=json.loads(receipt_file.read_text())
+        for name,expected in receipt.get('shimHashes',{}).items():
+            p=binpath/name
+            if name in COMMANDS and p.exists() and hashlib.sha256(p.read_bytes()).hexdigest()!=expected:
+                collisions.append(str(p))
+    return layout,binpath,identity,files,hashes,public,{
+      'operation':'install-code','release':identity,'source':str(root),'versionPath':str(layout.data/'versions'/identity),
+      'config':str(layout.config),'state':str(layout.state),'cache':str(layout.cache),'bin':str(binpath),
+      'runtimeFileCount':len(files),'sourceRunCacheIncluded':False,'publicAdoptionFiles':list(public),
+      'collisions':collisions,'shellRcEdited':False,'networkOrAuthOrImagesChanged':False,
+      'profileSelectorImplemented':False,'imagesAutomaticallyProvisioned':False,
+      'platform':platform.system()+'/'+platform.machine(),'support':'macOS AppleSilicon tested; Linux runtime/auth/image provisioning experimental'}
+
+
+def write_json_if_absent(path,data):
+    if path.exists() or path.is_symlink():return False
+    path.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
+    with path.open('x') as output:json.dump(data,output,indent=2);output.write('\n')
+    path.chmod(0o600);return True
+
+
+def verify_snapshot(directory,hashes):
+    if directory.is_symlink():raise ValueError('Version snapshot cannot be a symlink')
+    for name,expected in hashes.items():
+        p=directory/name
+        if p.is_symlink() or not p.is_file() or hashlib.sha256(p.read_bytes()).hexdigest()!=expected:
+            raise ValueError('Existing installed snapshot differs from expected public source')
+
+
+def activate(layout,version):
+    link=layout.data/'current'
+    if link.exists() and not link.is_symlink():raise ValueError('current must be installer-owned symlink')
+    if link.is_symlink() and not link.resolve().is_relative_to((layout.data/'versions').resolve()):raise ValueError('Refusing foreign current symlink')
+    previous=link.resolve().name if link.exists() else None
+    temporary=layout.data/('.current-'+uuid.uuid4().hex)
+    temporary.symlink_to(Path('versions')/version);temporary.replace(link)
+    return previous
+
+
+def install(root,env,source=None,bindir=None,dry_run=False):
+    layout,binpath,identity,files,hashes,public,plan=make_plan(root,env,source,bindir)
+    if plan['collisions']:raise ValueError('Unknown command collisions; no files changed: '+', '.join(plan['collisions']))
+    if dry_run:return plan
+    for folder in (layout.data,layout.state,layout.cache,layout.config,binpath):folder.mkdir(parents=True,exist_ok=True,mode=0o700)
+    version=layout.data/'versions'/identity;version.parent.mkdir(exist_ok=True)
+    if version.exists():verify_snapshot(version,hashes)
+    else:
+        temporary=Path(tempfile.mkdtemp(prefix='.stage-',dir=version.parent))
+        try:
+            for name,sourcefile in files.items():
+                target=temporary/name;target.parent.mkdir(parents=True,exist_ok=True)
+                shutil.copyfile(sourcefile,target);target.chmod(0o555 if name.startswith('bin/') or name=='install.sh' else 0o444)
+            (temporary/'install-layout.json').write_text(json.dumps({'format':1,'layout':'xdg','release':identity})+'\n')
+            (temporary/'source-manifest.json').write_text(json.dumps({'release':identity,'files':hashes},sort_keys=True)+'\n')
+            temporary.rename(version)
+        except BaseException:shutil.rmtree(temporary);raise
+    writes=[]
+    for key,data in public.items():
+        kind,relative=key.split('/',1);base=layout.config if kind=='config' else layout.state
+        if write_json_if_absent(base/relative,data):writes.append(str(base/relative))
+    if write_json_if_absent(layout.defaults,hardware_defaults(root)):writes.append(str(layout.defaults))
+    (layout.profiles).mkdir(parents=True,exist_ok=True,mode=0o700)
+    if not (layout.profiles/'README.md').exists():shutil.copyfile(root/'profiles/README.md',layout.profiles/'README.md')
+    previous=activate(layout,identity)
+    # Use the interpreter that passed the version/import checks, not whatever PATH resolves later.
+    python=Path(sys.executable).absolute()
+    for name,arguments in COMMANDS.items():
+        target=binpath/name;content=shim(layout.data,arguments,python)
+        temporary=target.with_name('.'+name+'-'+uuid.uuid4().hex)
+        temporary.write_text(content);temporary.chmod(0o755);temporary.replace(target)
+    old_receipt=json.loads(receipt_path(layout).read_text()) if receipt_path(layout).exists() else {}
+    receipt={'format':1,'current':identity,'previous':previous if previous!=identity else old_receipt.get('previous'),
+             'data':str(layout.data),'bin':str(binpath),'commands':list(COMMANDS),'owned':True,
+             'shimHashes':{name:hashlib.sha256((binpath/name).read_bytes()).hexdigest() for name in COMMANDS}}
+    receipt_path(layout).write_text(json.dumps(receipt,indent=2)+'\n')
+    return {**plan,'installed':True,'newPublicConfigStateFiles':writes,'oldSourceAndRunLeftUntouched':True,
+            'pathAlreadyConfigured':str(binpath) in env.get('PATH','').split(os.pathsep)}
+
+
+def manage(root,env,operation,version=None,bindir=None,dry_run=False):
+    layout=PATHS['paths'](root,env=env,mode='xdg')
+    receipt=json.loads(receipt_path(layout).read_text())
+    if receipt.get('owned') is not True or receipt.get('data')!=str(layout.data):raise ValueError('Unknown install receipt')
+    if operation=='rollback':
+        chosen=version or receipt.get('previous')
+        if not chosen or not re.fullmatch(r'[a-zA-Z0-9.-]+',chosen):raise ValueError('No valid previous release')
+        directory=layout.data/'versions'/chosen
+        manifest=json.loads((directory/'source-manifest.json').read_text());verify_snapshot(directory,manifest['files'])
+        if not dry_run:
+            previous=activate(layout,chosen);receipt.update({'current':chosen,'previous':previous})
+            receipt_path(layout).write_text(json.dumps(receipt,indent=2)+'\n')
+        return {'operation':'rollback','release':chosen,'dryRun':dry_run,'configSecretsAndImagesPreserved':True}
+    binpath=Path(receipt['bin']);targets=[binpath/name for name in COMMANDS]
+    if any((p.is_symlink() or (p.exists() and (not owned_shim(p,layout.data)
+           or hashlib.sha256(p.read_bytes()).hexdigest()!=receipt.get('shimHashes',{}).get(p.name)))) for p in targets):
+        raise ValueError('A shim was modified/replaced; refusing removal')
+    if not dry_run:
+        for p in targets:
+            if p.exists():p.unlink()
+        link=layout.data/'current'
+        if link.is_symlink():link.unlink()
+    return {'operation':'uninstall-shims','dryRun':dry_run,'configStateCacheVersionsCredentialsImagesPreserved':True,'shellRcEdited':False}
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--dry-run',action='store_true')
+    parser.add_argument('--adopt-existing',type=Path,help='copy ONLY public checkout settings/auth IDs/history, never native auth stores/cache')
+    parser.add_argument('--bin-dir',type=Path)
+    parser.add_argument('--rollback',nargs='?',const='previous')
+    parser.add_argument('--uninstall',action='store_true',help='owned shims/current link only; preserve all config/data/cache/images/credentials')
+    args=parser.parse_args()
+    try:
+        if sys.version_info<(3,10):raise ValueError('Python3.10+ required')
+        if args.rollback is not None or args.uninstall:
+            operation='uninstall' if args.uninstall else 'rollback'
+            result=manage(ROOT,os.environ,operation,None if args.rollback=='previous' else args.rollback,args.bin_dir,args.dry_run)
+        else:result=install(ROOT,os.environ,args.adopt_existing,args.bin_dir,args.dry_run)
+        print(json.dumps(result,indent=2))
+        if not args.dry_run:print('Code installed/managed only. Existing shell functions may shadow shims; no RC/auth/images changed. Use doctor before launching.',file=sys.stderr)
+        return 0
+    except (OSError,ValueError,KeyError,TypeError,json.JSONDecodeError) as exc:
+        print('pisb-install: '+str(exc),file=sys.stderr);return 1
+
+
+if __name__=='__main__':raise SystemExit(main())

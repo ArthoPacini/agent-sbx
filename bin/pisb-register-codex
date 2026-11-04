@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""User-private legacy Pi Codex OAuth registration; never run a real resolver here.
+
+Registers TWO immutable host callback strings, never a callback path in this repo.
+The only project metadata is a random public placeholder ID, not a real token or
+account ID. Normal CLI execution is for the USER'S PRIVATE HOST TERMINAL only.
+"""
+import argparse
+import base64
+import json
+from pathlib import Path
+import re
+import runpy
+import shlex
+import subprocess
+import sys
+import uuid
+
+ROOT = Path(__file__).resolve().parent.parent
+SDK_ROOT = Path('/opt/homebrew/lib/node_modules/@earendil-works/pi-coding-agent')
+REVIEWED_SDK_VERSION = '0.99.1'
+NODE = '/opt/homebrew/bin/node'
+PATHS = runpy.run_path(str(ROOT/'lib/pisb_paths.py'))
+SEED_FILE = PATHS['paths'](ROOT).auth / 'codex-placeholder-id.json'
+
+
+def placeholders(identifier: str) -> dict:
+    if not isinstance(identifier, str) or not re.fullmatch(r'[a-f0-9]{32}', identifier):
+        raise ValueError('Invalid PUBLIC placeholder ID')
+    account = 'pisb-codex-account-' + identifier
+    def encode(value):
+        # Standard base64 works with Pi's legacy atob() parser; this is NOT a JWT credential.
+        return base64.b64encode(json.dumps(value, separators=(',', ':')).encode()).decode().rstrip('=')
+    token = encode({'alg': 'none', 'typ': 'JWT'}) + '.' + encode({
+        'pisb_placeholder': True,
+        'https://api.openai.com/auth': {'chatgpt_account_id': account},
+    }) + '.PISB_NOT_A_VALID_SIGNATURE'
+    return {'bearer': token, 'account': account}
+
+
+def resolver_command(kind: str, auth_dir: Path | None = None) -> str:
+    if kind not in {'bearer', 'account'}:
+        raise ValueError('Unknown legacy source kind')
+    version = json.loads((SDK_ROOT / 'package.json').read_text())['version']
+    if version != REVIEWED_SDK_VERSION:
+        raise ValueError('Host SDK changed; re-review and fake-test before registration')
+    auth_dir = auth_dir or Path.home() / '.pi/agent'
+    code = '''
+import { readFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
+try {
+  const root = SDK_ROOT_LITERAL;
+  const metadata = JSON.parse(await readFile(root + "/package.json", "utf8"));
+  if (metadata.version !== SDK_VERSION_LITERAL) throw new Error("SDK changed");
+  const { ModelRuntime } = await import(pathToFileURL(root + "/dist/index.js").href);
+  const signal = AbortSignal.timeout(15000);
+  const runtime = await ModelRuntime.create({
+    authPath: process.env.PI_CODING_AGENT_DIR + "/auth.json",
+    modelsPath: null, allowModelNetwork: false, refreshOnCreate: false, signal,
+  });
+  const records = await runtime.listCredentials({ signal });
+  if (!records.some(item => item.providerId === "openai-codex" && item.type === "oauth"))
+    throw new Error("No legacy OAuth login");
+  const result = await runtime.getAuth("openai-codex", { minOAuthValidityMs: 600000, signal });
+  const bearer = result?.auth?.apiKey;
+  if (typeof bearer !== "string" || bearer.split(".").length !== 3 || /[\\r\\n]/.test(bearer))
+    throw new Error("Not a legacy bearer");
+  const payload = JSON.parse(Buffer.from(bearer.split(".")[1], "base64url").toString("utf8"));
+  const account = payload?.["https://api.openai.com/auth"]?.chatgpt_account_id;
+  if (payload.pisb_placeholder || typeof account !== "string" || !account.trim()
+      || account.startsWith("pisb-codex-account-") || /[\\r\\n]/.test(account))
+    throw new Error("Invalid account metadata");
+  process.stdout.write((SOURCE_KIND_LITERAL === "bearer" ? bearer : account) + "\\n");
+} catch {
+  // No raw exception/HTTP response/token/account information may escape on errors.
+  process.stderr.write("Legacy Codex OAuth source unavailable; check HOST login or reviewed SDK version.\\n");
+  process.exitCode = 1;
+}
+'''.replace('SDK_ROOT_LITERAL', json.dumps(str(SDK_ROOT))).replace(
+        'SDK_VERSION_LITERAL', json.dumps(version)).replace('SOURCE_KIND_LITERAL', json.dumps(kind))
+    return shlex.join(['/usr/bin/env', '-u', 'NODE_OPTIONS', '-u', 'NODE_PATH', '-u', 'OPENAI_API_KEY',
+                       '-u', 'DEBUG', '-u', 'NODE_DEBUG', '-u', 'NODE_DEBUG_NATIVE',
+                       'PI_CODING_AGENT_DIR=' + str(auth_dir), 'PI_OFFLINE=1', NODE,
+                       '--input-type=module', '--eval', code])
+
+
+def registration_commands(identifier: str) -> list[list[str]]:
+    masked = placeholders(identifier)
+    return [['sbx', 'secret', 'set-custom', '--host', 'chatgpt.com',
+             '--env', 'PISB_CODEX_BEARER' if kind == 'bearer' else 'PISB_CODEX_ACCOUNT',
+             '--placeholder', masked[kind], '--command', resolver_command(kind), '--refresh', '5m']
+            for kind in ('bearer', 'account')]
+
+
+def read_identifier(path: Path = SEED_FILE) -> str:
+    if path.is_symlink():
+        raise ValueError('Public placeholder metadata cannot be a symlink')
+    data = json.loads(path.read_text())
+    if not isinstance(data, dict) or set(data) != {'version', 'id'} or data['version'] != 1:
+        raise ValueError('Invalid public placeholder metadata; no credentials belong here')
+    placeholders(data['id'])
+    return data['id']
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--describe', action='store_true', help='metadata ONLY; no registration or token resolution')
+    args = parser.parse_args()
+    try:
+        identifier = read_identifier() if SEED_FILE.exists() else uuid.uuid4().hex
+        commands = registration_commands(identifier)  # Version validation before any storage/source execution.
+        if args.describe:
+            print(json.dumps({'provider': 'openai-codex', 'host': 'chatgpt.com', 'sources': 2,
+                              'hostSdkVersion': REVIEWED_SDK_VERSION, 'minValidity': '10m', 'refresh': '5m',
+                              'userConfigLoaded': False, 'realCredentialResolved': False,
+                              'guestMetadata': 'fabricated bearer AND account placeholders only',
+                              'firstActivationRequiresRealSmoke': True}, indent=2))
+            return 0
+        if not SEED_FILE.exists():
+            SEED_FILE.parent.mkdir(parents=True, exist_ok=True)
+            with SEED_FILE.open('x') as output:
+                json.dump({'version': 1, 'id': identifier}, output); output.write('\n')
+        print('Registering TWO host-only legacy sources. No token/account value is displayed. Keep the existing Codex login.', flush=True)
+        for index, command in enumerate(commands, 1):
+            # sbx's private backend alone consumes callback stdout; never capture/tee it here.
+            result = subprocess.run(command, check=False)
+            if result.returncode:
+                print(f'Source {index}/2 failed verification; do not use --show-error or --no-verify. Retry the SAME utility after diagnosis; no automatic deletion.', file=sys.stderr)
+                return result.returncode
+        print('Both sources registered. First activation or an account change requires a real disposable smoke test; never paste credential output.')
+        return 0
+    except (OSError, ValueError):
+        print('pisb-register-codex: reviewed SDK/public placeholder metadata unavailable; stop and diagnose without credential output.', file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

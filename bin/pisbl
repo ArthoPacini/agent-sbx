@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""Three-step stdlib TUI: tier -> agent/provider -> pinned/cached/new apt refresh.
+No automatic network/update on startup. Image update is NOT a host/kernel/app upgrade.
+"""
+import argparse
+import curses
+import json
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+ROOT=Path(__file__).resolve().parent.parent
+RUNNER=runpy.run_path(str(ROOT/'bin/pisb-run'))
+IMAGES=runpy.run_path(str(ROOT/'lib/pisb_images.py'))
+PROFILES=[('commandcode','Pi + CommandCode GOAT'),('openrouter','Pi + OpenRouter'),
+          ('codex','Pi + OpenAI Codex legacy subscription'),('claude','Native Claude Code subscription')]
+TIERS=[('raw','RAW - agents/private Docker foundation'),('base','BASE - small coding utilities (default)'),
+       ('full','FULL - documents/data/OCR/media + browser')]
+
+
+def launch_command(root,workspace,tier,profile,version='pinned',native_args=()):
+    if profile=='chatgpt':profile='codex'
+    if tier not in {'raw','base','full'} or profile not in {p[0] for p in PROFILES}:raise ValueError('Invalid launcher selection')
+    IMAGES['resolve'](root,tier,version)
+    command=[sys.executable,str(Path(root)/'bin/pisb-run'),'pi',str(workspace),'--tools',tier,'--image-version',version]
+    if profile=='claude':command.extend(['--agent','claude'])
+    else:command.extend(['--provider',profile])
+    if native_args:command.extend(['--',*native_args])
+    return command
+
+
+def draw_menu(screen,step,title,options,index,footer):
+    while True:
+        screen.erase();height,width=screen.getmaxyx()
+        if height<15 or width<55:
+            screen.addnstr(0,0,'Enlarge terminal (55x15 minimum), or q to cancel.',max(width-1,0))
+        else:
+            screen.addnstr(0,2,'pisbl - disposable coding sandbox',width-4,curses.A_BOLD)
+            screen.addnstr(2,2,f'Step {step}/3: {title}',width-4,curses.A_BOLD)
+            # Scroll long update history without hiding selected row.
+            visible=max(3,height-10);start=max(0,min(index-visible+1,max(0,len(options)-visible)))
+            for row,label in enumerate(options[start:start+visible],4):
+                current=start+row-4;style=curses.A_REVERSE if current==index else curses.A_NORMAL
+                screen.addnstr(row,3,('> ' if current==index else '  ')+label,width-6,style)
+            screen.addnstr(height-4,2,footer,width-4)
+            screen.addnstr(height-2,2,'Up/Down: choose  Enter: select  Left/Backspace: back  Esc/q: cancel',width-4)
+        screen.refresh();key=screen.getch()
+        if key in (ord('q'),27):return None
+        if key in (curses.KEY_LEFT,curses.KEY_BACKSPACE,127,8):return 'back'
+        if key in (curses.KEY_UP,ord('k')):index=(index-1)%len(options)
+        elif key in (curses.KEY_DOWN,ord('j')):index=(index+1)%len(options)
+        elif key in (10,13,curses.KEY_ENTER):return index
+
+
+def choose(screen,root,workspace,defaults):
+    screen.keypad(True)
+    try:curses.curs_set(0)
+    except curses.error:pass
+    step=0;tier_index=1;profile_index=next((i for i,p in enumerate(PROFILES) if p[0]=={'chatgpt':'codex'}.get(defaults['provider'],defaults['provider'])),0)
+    footer=str(workspace)+f" | {defaults['cpus']} CPUs / {defaults['memory']} | fresh --rm"
+    while True:
+        if step==0:
+            answer=draw_menu(screen,1,'Tool tier',[x[1] for x in TIERS],tier_index,footer)
+            if answer in (None,'back'):return None
+            tier_index=answer;step=1
+        elif step==1:
+            answer=draw_menu(screen,2,'Agent / starting Pi provider',[x[1] for x in PROFILES],profile_index,footer)
+            if answer is None:return None
+            if answer=='back':step=0;continue
+            profile_index=answer;step=2
+        else:
+            tier=TIERS[tier_index][0];cached=IMAGES['choices'](root,tier)
+            labels=['Pinned cached image - no network/update']+[
+                'Cached OS refresh '+str(row.get('created',''))+' - '+row['id'][:8] for row in cached[1:]]
+            labels+=['NEW apt-refresh image - keeps agent pins; NO kernel/host update']
+            answer=draw_menu(screen,3,'Cached image or explicit OS refresh',labels,0,footer)
+            if answer is None:return None
+            if answer=='back':step=1;continue
+            version='update' if answer==len(cached) else cached[answer]['id']
+            return {'tier':tier,'profile':PROFILES[profile_index][0],'image_version':version}
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('workspace',nargs='?',default='.')
+    parser.add_argument('--dry-run',action='store_true',help='interactive menus, then print plan WITHOUT build/launch')
+    parser.add_argument('--plan',action='store_true',help='noninteractive public command plan ONLY')
+    parser.add_argument('--tier',default='base',choices=['raw','base','full'])
+    parser.add_argument('--profile',choices=[p[0] for p in PROFILES])
+    parser.add_argument('--image-version',default='pinned')
+    argv=sys.argv[1:]
+    if '--' in argv:
+        boundary=argv.index('--');before,native=argv[:boundary],argv[boundary+1:]
+    else:before,native=argv,[]
+    args=parser.parse_args(before)
+    try:
+        defaults=RUNNER['load_defaults'](ROOT)
+        workspace=RUNNER['validate_workspace']([args.workspace])
+        if args.plan:
+            selected={'tier':args.tier,'profile':args.profile or defaults['provider'],'image_version':args.image_version}
+        else:
+            if not sys.stdin.isatty() or not sys.stdout.isatty():raise ValueError('Interactive terminal required; use --plan for a no-launch review')
+            selected=curses.wrapper(choose,ROOT,workspace,defaults)
+            if selected is None:print('Cancelled; no sandbox/build started.');return 0
+        if selected['image_version']=='update':
+            updater=runpy.run_path(str(ROOT/'bin/pisb-update-image'))
+            print(json.dumps(updater['update_plan'](ROOT,selected['tier']),indent=2))
+            if args.plan or args.dry_run:
+                print('Plan only: no build/network/launch.');return 0
+            if input('Build/test/cache NEW image (minutes/GB), retaining old images? [y/N] ').lower()!='y':
+                print('Cancelled; no build/launch.');return 0
+            selected['image_version']=updater['refresh'](ROOT,selected['tier'])['id']
+        command=launch_command(ROOT,workspace,selected['tier'],selected['profile'],selected['image_version'],native)
+        if args.plan or args.dry_run:
+            print(json.dumps({'selection':selected,'command':command,'sandboxStarted':False,'updated':False},indent=2));return 0
+        print('Launching '+selected['tier']+' / '+selected['profile']+' / '+selected['image_version'][:12],flush=True)
+        os.execv(command[0],command)
+    except KeyboardInterrupt:print('\nCancelled; no new launch requested.');return 130
+    except (OSError,ValueError,RuntimeError,curses.error,subprocess.SubprocessError) as exc:
+        print('pisbl: '+str(exc)+'. Existing cached images are retained.',file=sys.stderr);return 1
+
+
+if __name__=='__main__':
+    if len(sys.argv)>1 and sys.argv[1]=='doctor':
+        os.execv(sys.executable,[sys.executable,str(ROOT/'bin/pisb-doctor'),*sys.argv[2:]])
+    raise SystemExit(main())

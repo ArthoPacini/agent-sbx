@@ -1,0 +1,3 @@
+#!/bin/sh
+# An outer symlink bypasses CPython venv detection; exec the actual venv path.
+exec /opt/pisb-full/venv/bin/python "$@"

@@ -1,0 +1,50 @@
+{
+  "schemaVersion": "2",
+  "kind": "sandbox",
+  "name": "pi-tools",
+  "displayName": "Pi — basic tools",
+  "description": "Pi with the legacy basic CLI toolset and sandbox-local common/flavour instructions",
+  "sandbox": {
+    "image": "docker.io/local/agent-sbx-pi-tools:dev",
+    "entrypoint": ["pi"]
+  },
+  "agentInstructions": {
+    "filename": "AGENTS.md"
+  },
+  "credentials": [
+    {
+      "service": "openrouter",
+      "description": "Use the host-stored OpenRouter key for requests to openrouter.ai only",
+      "required": true,
+      "apiKey": {
+        "name": "OPENROUTER_API_KEY",
+        "proxyManaged": true,
+        "inject": [
+          {
+            "domain": "openrouter.ai",
+            "header": "Authorization",
+            "format": "Bearer %s"
+          }
+        ]
+      }
+    }
+  ],
+  "permissions": {
+    "network": {
+      "allow": [
+        "openrouter.ai:443",
+        "pi.dev:443",
+        "registry.npmjs.org:443"
+      ]
+    }
+  },
+  "setup": {
+    "install": [
+      {
+        "command": "if [ -n \"${HTTP_PROXY:-}\" ]; then npm config set proxy=\"$HTTP_PROXY\" https-proxy=\"${HTTPS_PROXY:-$HTTP_PROXY}\"; fi",
+        "user": "1000",
+        "description": "Preserve the official Pi kit's npm proxy setup for runtime package operations"
+      }
+    ]
+  }
+}

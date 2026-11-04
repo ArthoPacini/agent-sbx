@@ -1,0 +1,3 @@
+#!/bin/sh
+# Full tier shortcut, sharing the same agents/auth as base and raw.
+exec python3 "$(dirname "$0")/pisb-run" pi-full "$@"

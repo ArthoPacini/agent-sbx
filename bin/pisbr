@@ -1,0 +1,3 @@
+#!/bin/sh
+# Raw tier shortcut; no shell/dotfile installation is performed by this script.
+exec python3 "$(dirname "$0")/pisb-run" pi-raw "$@"
