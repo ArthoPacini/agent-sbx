@@ -2,7 +2,7 @@
 
 Three cumulative cached images, independent of the old `~/Code/agent-sandbox` setup. Both native agents and all three Pi providers work across tiers.
 
-**Product packaging:** a user-local installer now supports versioned code installation, XDG config/state/cache separation and explicit public-metadata adoption, without touching credentials or images. Still required before claiming portable release quality: platform CI, image provisioning and third-party redistribution review. See [PRODUCT.md](PRODUCT.md).
+**Product packaging:** this source tree is now a local Git repo (`main`, initial commit) with generated caches excluded. A user-local installer supports versioned code installation, XDG config/state/cache separation and explicit public-metadata adoption, without touching credentials or images. No remote/push yet. Still required before claiming portable release quality: platform CI, image provisioning and third-party redistribution review. See [PRODUCT.md](PRODUCT.md).
 
 ## Install from a checkout (code only)
 

@@ -1,6 +1,6 @@
 # Productization proposal — source + installer, not a home-directory dump
 
-Status: Phase8C implemented the user-local code installer, XDG path split, dry-run/adoption, rollback/uninstall and offline doctor under temporary HOME/XDG roots. No active host installation/migration, Git commit/push, RC edit, image publishing, credential access or model call was performed. Current working setup stays intact.
+Status: Phase8C implemented the user-local code installer, XDG path split, dry-run/adoption, rollback/uninstall and offline doctor under temporary HOME/XDG roots. The source tree is now a local Git repository (`main`, initial commit `1bb4a31`) with 124 tracked files and `.run`/personal defaults excluded; there is no remote and nothing was pushed. No active host installation/migration, RC edit, image publishing, credential access or model call was performed. Current working setup stays intact.
 
 Implemented in this phase:
 
@@ -11,7 +11,7 @@ Implemented in this phase:
 - `.gitignore`: excludes .run, caches, personal defaults, NOTES and generated check outputs.
 - Real subprocess install under a disposable HOME/XDG root: arbitrary paths with spaces, installed `pisb --help`, `pisbl --plan`, doctor and uninstall preservation passed.
 
-Still NOT done: Git commits/remote/push, active migration/Stow removal, image/OCI provisioning, dependency vendoring for broker portability, Linux/amd64 validation, license/redistribution decisions and profile picker.
+Still NOT done: a Git remote/push, active HOME migration/Stow removal, image/OCI provisioning, dependency vendoring for broker portability, Linux/amd64 validation, license/redistribution decisions and profile picker.
 
 ## Current locations / blockers
 
