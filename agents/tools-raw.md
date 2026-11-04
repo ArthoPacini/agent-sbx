@@ -1,12 +1,12 @@
-# Tools in this environment
+# Tools
 
-- Shell: `bash`, core utilities, `find`, `sed`, `awk`, `diff`, `patch`.
-- Search and data: `rg`, `fd`, `tree`, `jq`, `sqlite3`.
-- Version control: `git`, `gh`.
-- Network: `curl`, `wget`, `openssl`, `dig`, `rsync`, `lsof`.
-- Archives: `tar`, `unzip`, `xz`, `bzip2`.
-- Runtimes: Python 3 with `uv`, Node.js with `npm`, Go, Java, `gcc`, `g++`, `make`.
-- Process: `ps`, `pgrep`, `pkill`, `lsof`.
+- Shell: bash, coreutils, find, sed, awk, diff, patch.
+- Search: rg, fd, tree, jq, sqlite3.
+- Code: git.
+- Network: curl, wget, openssl, dig, rsync, lsof.
+- Archives: tar, unzip, xz, bzip2.
+- Runtimes: Python 3 + uv, Node.js + npm, Go, Java, gcc/g++/make.
+- Process: ps, pgrep, pkill.
 - Docker and Compose.
 
-Check `command -v` before you use an optional tool. Do not assume other tools.
+Check `command -v` before optional tools.

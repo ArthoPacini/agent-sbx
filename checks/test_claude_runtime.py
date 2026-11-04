@@ -50,7 +50,7 @@ class ClaudeRuntimeTests(unittest.TestCase):
         self.assertEqual(pi['sandbox']['image'],claude['sandbox']['image'])
         self.assertEqual(claude['name'],'native-claude')  # Do not collide with built-in command dispatch.
         self.assertEqual(claude['agentInstructions']['filename'],'CLAUDE.md')
-        self.assertIn('# Coding sandbox',claude['agentInstructions']['content'])
+        self.assertIn('# Sandbox',claude['agentInstructions']['content'])
         self.assertEqual(claude['agentInstructions']['content'],pi['agentInstructions']['content'])
         self.assertNotIn('credentials',claude);self.assertNotIn('volumes',claude)
         self.assertEqual([f['path'] for f in claude['setup']['files'] if '/pisb/reference/' not in f['path']],

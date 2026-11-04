@@ -1,9 +1,3 @@
-# Additional tools
+# More tools
 
-- Files and archives: `file`, `zip`, `zstd`.
-- Builds: `pkg-config`, CMake, Ninja, Python development headers.
-- Network: `ip`, `ss`, `nc`.
-- Version control: `git-lfs`.
-- Checks: `shellcheck`, `shfmt`, `ruff`.
-- Data: `yq`, Miller (`mlr`).
-- Utilities: `gawk`, `envsubst`, `sponge`, `tmux`, `time`, `ctags`.
+file, zip, zstd; pkg-config, cmake, ninja, python3-dev; ip, ss, nc; git-lfs; shellcheck, shfmt, ruff; yq, mlr; gawk, envsubst, sponge, tmux, time, ctags.

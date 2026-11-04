@@ -67,9 +67,9 @@ class CommandCodeTests(unittest.TestCase):
         pi = RENDERER['render_spec'](ROOT, 'pi-commandcode')['agentInstructions']['content']
         claude = RENDERER['render_spec'](ROOT, 'claude')['agentInstructions']['content']
         self.assertEqual(pi, claude)
-        self.assertIn('# Coding sandbox', pi)
-        self.assertIn('# Tools in this environment', pi)
-        self.assertIn('# Additional tools', pi)
+        self.assertIn('# Sandbox', pi)
+        self.assertIn('# Tools', pi)
+        self.assertIn('# More tools', pi)
         for forbidden in ('pi-commandcode', 'GOAT', 'CommandCode', 'Claude Code'):
             self.assertNotIn(forbidden, pi)
 

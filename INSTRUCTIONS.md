@@ -27,9 +27,9 @@ Measured custom content:
 
 | Tier | Words | Chars | Rough tokens (chars/4) |
 |---|---:|---:|---:|
-| raw | 350 | 2,153 | 538 |
-| base | 396 | 2,488 | 622 |
-| full | 514 | 3,351 | 838 |
+| raw | 256 | 1,526 | 382 |
+| base | 282 | 1,700 | 425 |
+| full | 347 | 2,140 | 535 |
 
 The prompt covers:
 

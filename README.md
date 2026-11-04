@@ -148,7 +148,7 @@ Only one intended project shared read-write at its ORIGINAL absolute path (not /
 
 ## Instructions and disposable state
 
-Renderer appends environment files only: `common` + `tools-raw` + optional `tools-base` + optional `tools-full`. Raw has no knowledge of higher tiers; base does not mention full. Pi receives `AGENTS.md`; native Claude receives `CLAUDE.md`; **the text is identical**. Current custom content is 350 words (raw), 396 (base), 514 (full) — about 538/622/838 rough tokens (chars/4). Provider names, billing, agent-specific wording, semantic search and detailed reference files are no longer in the prompt. See [INSTRUCTIONS.md](INSTRUCTIONS.md). Instructions are generated per launch in the guest workspace parent; project instructions are not overwritten and no image rebuild is needed.
+Renderer appends environment files only: `common` + `tools-raw` + optional `tools-base` + optional `tools-full`. Raw has no knowledge of higher tiers; base does not mention full. Pi receives `AGENTS.md`; native Claude receives `CLAUDE.md`; **the text is identical**. Current custom content is 256 words (raw), 282 (base), 347 (full) — about 382/425/535 rough tokens (chars/4). Provider names, billing, agent-specific wording, semantic search and detailed reference files are no longer in the prompt. See [INSTRUCTIONS.md](INSTRUCTIONS.md). Instructions are generated per launch in the guest workspace parent; project instructions are not overwritten and no image rebuild is needed.
 
 Fresh UUID, local attached --rm, cached --pull never. Project edits/host secrets/templates persist; guest config/cache/packages/Docker data don't.
 

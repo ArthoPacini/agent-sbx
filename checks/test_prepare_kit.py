@@ -43,27 +43,27 @@ class PrepareKitTests(unittest.TestCase):
                     spec=RENDERER['render_spec'](ROOT,flavor,tier)
                     self.assertEqual(spec['sandbox']['image'],registry[tier]['image'])
                     content=spec['agentInstructions']['content']
-                    self.assertIn('# Coding sandbox',content)
-                    self.assertIn('# Tools in this environment',content)
-                    self.assertEqual('# Additional tools' in content,tier in {'base','full'})
-                    self.assertEqual('# Document, data, OCR, media, and browser tools' in content,tier=='full')
+                    self.assertIn('# Sandbox',content)
+                    self.assertIn('# Tools',content)
+                    self.assertEqual('# More tools' in content,tier in {'base','full'})
+                    self.assertEqual('pisb-browser' in content,tier=='full')
         self.assertEqual(RENDERER['canonical_toolset']('docs'),'full')
 
     def test_capabilities_explain_private_docker_workspace_and_limits(self):
         content=RENDERER['render_spec'](ROOT,'pi-commandcode')['agentInstructions']['content']
         for expected in ('private engine','docker run --rm hello-world','separate from the host',
-                         'original absolute path','Do not mount the host Docker socket','/login','Report blocked'):
+                         'original absolute path','Do not mount the host Docker socket','/login','report blocked hosts'):
             self.assertIn(expected,content)
         self.assertNotIn('PIP_BREAK_SYSTEM_PACKAGES=1',content)
 
     def test_active_profiles_have_a_small_context_budget_and_keep_core_rules(self):
         for flavor in ('pi-commandcode','claude'):
-            for tier,budget in (('raw',2500),('base',3500),('full',5000)):
+            for tier,budget in (('raw',1800),('base',2000),('full',2600)):
                 with self.subTest(flavor=flavor,tier=tier):
                     content=RENDERER['render_spec'](ROOT,flavor,tier)['agentInstructions']['content']
                     self.assertLessEqual(len(content),budget)
-                    for rule in ('Guest files, packages, services, and containers are temporary',
-                                 'Do not mount the host Docker socket','/login','Report blocked destinations'):
+                    for rule in ('Guest files, packages, and containers are temporary',
+                                 'Do not mount the host Docker socket','/login','report blocked hosts'):
                         self.assertIn(rule,content)
 
     def test_no_agent_specific_reference_files_are_injected(self):

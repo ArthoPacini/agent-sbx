@@ -13,7 +13,7 @@ Implemented in this phase:
 - `.gitignore`: excludes .run, caches, personal defaults, NOTES and generated check outputs.
 - Real subprocess install under a disposable HOME/XDG root: arbitrary paths with spaces, installed `pisb --help`, `pisbl --plan`, doctor and uninstall preservation passed.
 
-Instruction prompts are now environment-only and append-only (raw350/base396/full514 words); Pi and Claude receive identical text. Still NOT done: a Git remote/push, active HOME migration/Stow removal, image/OCI provisioning, dependency vendoring for broker portability, Linux/amd64 validation, license/redistribution decisions, v3 host-mount session option and profile picker.
+Instruction prompts are now environment-only and append-only (raw256/base282/full347 words); Pi and Claude receive identical text. Still NOT done: a Git remote/push, active HOME migration/Stow removal, image/OCI provisioning, dependency vendoring for broker portability, Linux/amd64 validation, license/redistribution decisions, v3 host-mount session option and profile picker.
 
 ## Current locations / blockers
 
