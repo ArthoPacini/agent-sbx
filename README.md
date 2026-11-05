@@ -56,14 +56,14 @@ export PATH="$HOME/.local/bin:$PATH"
 
 Then authenticate the providers you use. Credentials stay in the host secret store; no real key enters a guest.
 
-| Provider | Setup |
+| Provider | Host setup |
 | --- | --- |
 | CommandCode GOAT | `sbx secret set-custom --host api.commandcode.ai --env COMMAND_CODE_API_KEY` |
 | OpenRouter | `sbx secret set openrouter` |
-| Legacy Codex in Pi | `bin/pisb-register-codex` |
-| Native Claude | `bin/pisb-claude-setup` |
+| OpenAI Codex legacy subscription | `bin/pisb-register-codex` |
+| Claude subscription | `bin/pisb-claude-setup` |
 
-Run provider setup only on the host, in your own terminal. See the linked guides for details. Never run `/login` inside a sandbox.
+Run provider setup only on the host, in your own terminal. Run `pisb auth` for a quick guide or read [AUTH.md](AUTH.md). Never run `/login` inside a sandbox.
 
 ## Use
 
@@ -185,6 +185,7 @@ Purge preserves the source checkout, project `.pisb` sessions, unlisted secrets/
 
 ## More documentation
 
+- [AUTH.md](AUTH.md) — provider login, credential checks, removal
 - [UNINSTALL.md](UNINSTALL.md) — removal and manual cleanup
 - [INSTRUCTIONS.md](INSTRUCTIONS.md) — prompt files, sizes, profiles
 - [layers/README.md](layers/README.md) — image recipes, tools, locks, tests

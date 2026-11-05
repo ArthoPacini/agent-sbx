@@ -359,6 +359,8 @@ def main() -> int:
     if len(sys.argv) < 2:
         print("pisb-run: expected pi, pi-raw, pi-full, pi-tools or pi-commandcode", file=sys.stderr); return 1
     flavor, arguments = sys.argv[1], sys.argv[2:]
+    if arguments[:1] == ['auth']:
+        os.execv(sys.executable, [sys.executable, str(ROOT / 'bin/pisb-auth'), *arguments[1:]])
     if arguments[:1] == ['sessions']:
         os.execv(sys.executable, [sys.executable, str(ROOT / 'bin/pisb-sessions'), *arguments[1:]])
     if arguments in (["--help"], ["-h"]):

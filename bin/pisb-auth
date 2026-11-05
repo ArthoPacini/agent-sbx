@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""Print host-only provider setup instructions. Never reads credentials."""
+from pathlib import Path
+import sys
+
+ROOT=Path(__file__).resolve().parent.parent
+GUIDE=ROOT/'AUTH.md'
+
+TEXT='''Provider setup is HOST-ONLY. Never paste secrets into chat or run /login in a sandbox.
+
+CommandCode GOAT:
+  sbx secret set-custom --host api.commandcode.ai --env COMMAND_CODE_API_KEY
+OpenRouter:
+  sbx secret set openrouter
+OpenAI Codex legacy subscription:
+  bin/pisb-register-codex
+Claude subscription:
+  bin/pisb-claude-setup
+
+Test:
+  pisb                              # CommandCode
+  pisb --provider openrouter
+  pisb --provider codex
+  pisb --agent claude
+
+Check metadata:
+  sbx secret ls
+  pisbl doctor
+
+Full host-only guide: {guide}
+'''.format(guide=GUIDE)
+
+def main():
+    if len(sys.argv)>1 and sys.argv[1] in {'--full','full'}:
+        if not GUIDE.is_file():print('Full guide not found.',file=sys.stderr);return 1
+        print(GUIDE.read_text())
+        return 0
+    print(TEXT)
+    return 0
+
+if __name__=='__main__':raise SystemExit(main())
