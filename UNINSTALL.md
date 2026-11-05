@@ -102,7 +102,7 @@ If the installed CLI is already gone, remove only the known app directories:
 
 ```sh
 rm -rf ~/.local/share/pisb ~/.config/pisb ~/.local/state/pisb ~/.cache/pisb
-rm -f ~/.local/bin/pisb ~/.local/bin/pisbr ~/.local/bin/pisbf ~/.local/bin/pisbl
+rm -f ~/.local/bin/pisb ~/.local/bin/pisbr ~/.local/bin/pisbf ~/.local/bin/pisbl ~/.local/bin/pisb-build ~/.local/bin/pisb-install
 ```
 
 Do not remove `~/.local/bin` itself. Do not remove `~/.pi`, `~/.claude`, `~/.codex`, Docker images, or sbx guests unless you have checked them independently.

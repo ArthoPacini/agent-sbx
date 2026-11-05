@@ -21,6 +21,7 @@ import zipfile
 from urllib.request import Request, urlopen
 
 ROOT=Path(__file__).resolve().parent.parent
+PATHS=runpy.run_path(str(ROOT/'lib/pisb_paths.py'))
 TARGETS=('raw','base','full','browser')
 
 
@@ -105,7 +106,7 @@ def stage_claude(folder,dry=False):
 
 def build(target,dry=False,force=False):
     tags=paths();raw=tags['raw'];base=tags['base'];full='docker.io/local/agent-sbx-full:tools-v2';browser=tags['full']
-    work=ROOT/'.run/builds/provision';log=work/'build.log'
+    work=PATHS['paths'](ROOT).cache/'builds/provision';log=work/'build.log'
     if not dry:work.mkdir(parents=True,exist_ok=True)
     wanted={'raw','base','full','browser'} if target=='all' else {target}
     raw_needed=('raw' in wanted or bool(wanted & {'base','full','browser'})) and (not exists(raw) or (force and target in {'raw','all'}))

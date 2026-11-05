@@ -24,7 +24,8 @@ ROOT=Path(__file__).resolve().parent.parent
 PATHS=runpy.run_path(str(ROOT/'lib/pisb_paths.py'))
 VERSION='0.1.0-stage'
 COMMANDS={'pisb':('pisb-run','pi'),'pisbr':('pisb-run','pi-raw'),
-          'pisbf':('pisb-run','pi-full'),'pisbl':('pisbl',)}
+          'pisbf':('pisb-run','pi-full'),'pisbl':('pisbl',),
+          'pisb-build':('pisb-build',),'pisb-install':('pisb-install',)}
 MARKER='# managed by pisb installer v1'
 PUBLIC_AUTH={'codex-placeholder-id.json','claude-placeholder-id.json',
              'chatgpt-verified.json','claude-verified.json','custom-placeholders.json'}
