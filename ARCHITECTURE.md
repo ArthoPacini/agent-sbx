@@ -57,7 +57,7 @@ Pi profile uses AGENTS.md; native profile deliberately uses CLAUDE.md. Current C
 
 Normal native project settings/instructions load; a test's --setting-sources user restriction excluded those sources and was removed. Host configuration/skills/SSH/MCP aren't imported; semantic-search integration is excluded. Fresh launches solve instruction freshness without rebuilding or syncing persistent guests.
 
-Custom instruction profiles are now environment-only and append-only: raw 256 words, base 282, full 347; no agent/provider-specific prompt text or guest reference injection. Optional profiles/<name>/AGENTS.md and a new launcher selection step are proposed, not implemented yet; core environment/tool facts remain separate. See INSTRUCTIONS.md.
+Custom instruction profiles are now environment-only and append-only: raw 444 words, base 606, full 861; no agent/provider-specific prompt text or guest reference injection. Optional profiles/<name>/AGENTS.md and a new launcher selection step are proposed, not implemented yet; core environment/tool facts remain separate. See INSTRUCTIONS.md.
 
 ## Auth contracts
 

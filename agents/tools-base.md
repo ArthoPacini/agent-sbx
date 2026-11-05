@@ -1,3 +1,26 @@
 # More tools
 
-file, zip, zstd; pkg-config, cmake, ninja, python3-dev; ip, ss, nc; git-lfs; shellcheck, shfmt, ruff; yq, mlr; gawk, envsubst, sponge, tmux, time, ctags.
+- `file` — identify file type.
+- `zip` — create or extract ZIP archives.
+- `zstd` — zstd compression.
+- `pkg-config` — compiler and linker flags.
+- `cmake` — build system.
+- `ninja` — fast build tool.
+- `python3-dev` — Python and native-extension headers.
+- `ip` — network interfaces and routes.
+- `ss` — network sockets.
+- `nc` — TCP/UDP connections.
+- `git-lfs` — Git large file storage.
+- `shellcheck` — shell script lint.
+- `shfmt` — shell script format.
+- `ruff` — Python lint and format.
+- `yq` — YAML, JSON, TOML, and XML query.
+- `mlr` — CSV, TSV, and JSON processing.
+- `gawk` — GNU awk.
+- `envsubst` — substitute environment variables.
+- `sponge` — write pipe output back to a file.
+- `ts` — add timestamps to lines.
+- `chronic` — show output only on failure.
+- `tmux` — persistent terminal sessions.
+- `time` — timing and resource use.
+- `ctags` — symbol index.

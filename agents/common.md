@@ -12,3 +12,4 @@ You are in a disposable Linux VM managed by Docker Sandboxes. The VM is separate
 - Docker and Compose use a private engine. Run containers; bind only project paths. Do not mount the host Docker socket. Example: `docker run --rm hello-world`.
 - Credentials are host-managed. The VM has placeholders, not keys. Do not read auth files, print secrets, or run `/login`.
 - Do not mount host agent config or SSH. The host controls the network; report blocked hosts.
+

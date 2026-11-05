@@ -25,11 +25,11 @@ Pi receives `AGENTS.md`. Native Claude receives `CLAUDE.md`. **The text is ident
 
 Measured custom content:
 
-| Tier | Words | Chars | Rough tokens (chars/4) |
-|---|---:|---:|---:|
-| raw | 256 | 1,526 | 382 |
-| base | 282 | 1,700 | 425 |
-| full | 347 | 2,140 | 535 |
+| Tier | Words | Chars | Lines | Rough tokens (chars/4) |
+|---|---:|---:|---:|---:|
+| raw | 444 | 2,506 | 71 | 627 |
+| base | 606 | 3,399 | 100 | 850 |
+| full | 861 | 4,917 | 152 | 1,229 |
 
 The prompt covers:
 
@@ -43,7 +43,7 @@ The prompt covers:
 - host-proxied placeholder credentials, no `/login`, no host config/SSH mounts
 - host-controlled network policy
 
-It deliberately omits semantic search, provider billing, model aliases, legacy auth details, agent-specific wording, and instructions for tiers not selected.
+Each tool has a one-line description. The files deliberately omit semantic search, provider billing, model aliases, legacy auth details, agent-specific wording, and instructions for tiers not selected.
 
 The detailed `agents/reference/` files and separate browser fragment were removed. `tools-full.md` now includes the browser entrypoint. `flavors/pi-commandcode/AGENTS.md` and `flavors/claude/CLAUDE.md` were removed; the historical `pi-tools` recipe still uses its own AGENTS.md for compatibility.
 
