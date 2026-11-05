@@ -1,0 +1,11 @@
+#!/bin/sh
+# Use the image's Chromium with no-sandbox for container rendering.
+case "${1:-}" in
+  --version|-V|--help|-h) exec /usr/local/share/npm-global/bin/mmdc-real "$@" ;;
+esac
+for arg in "$@"; do
+  case "$arg" in
+    -p|--puppeteerConfigFile|--puppeteerConfigFile=*) exec /usr/local/share/npm-global/bin/mmdc-real "$@" ;;
+  esac
+done
+exec /usr/local/share/npm-global/bin/mmdc-real -p /opt/pisb-browser/puppeteer.json "$@"

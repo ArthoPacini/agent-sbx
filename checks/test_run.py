@@ -41,6 +41,14 @@ class LauncherTests(unittest.TestCase):
             self.assertNotIn('-e', command)
             self.assertNotIn('docker.io/sbx/pi-kit:latest', command)
 
+    def test_profile_changes_the_kit_for_both_agents(self):
+        for agent in ('pi','claude'):
+            with self.subTest(agent=agent):
+                command=self.command(['--agent',agent,'--profile','coding'],flavor='pi')
+                kit='claude-p-coding' if agent=='claude' else 'pi-commandcode-p-coding'
+                self.assertIn(str(ROOT/'.run/kits'/kit),command)
+                self.assertNotIn('--profile',command[:command.index('--')])
+
     def test_launcher_selectors_never_reach_sbx(self):
         command = self.command(['--agent', 'pi', '--provider', 'chatgpt', '--tools', 'base',
                                 '--model', 'openai-codex/chatgpt-6.1-sol'], flavor='pi')

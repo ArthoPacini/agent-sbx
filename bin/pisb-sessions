@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""List or remove project-local agent sessions; metadata only, no transcript output."""
+import argparse
+import json
+import runpy
+import sys
+from pathlib import Path
+
+ROOT=Path(__file__).resolve().parent.parent
+SESSIONS=runpy.run_path(str(ROOT/'lib/pisb_sessions.py'))
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action',choices=['list','rm','latest'])
+    parser.add_argument('target',nargs='?',help='workspace for list/latest, or session ID for rm')
+    parser.add_argument('--workspace',default='.')
+    parser.add_argument('--agent',choices=['pi','claude'])
+    parser.add_argument('--json',action='store_true')
+    parser.add_argument('--yes',action='store_true')
+    args=parser.parse_args()
+    try:
+        workspace=Path(args.target if args.action in {'list','latest'} and args.target else args.workspace).resolve()
+        if not workspace.is_dir():raise ValueError('workspace directory does not exist')
+        if args.action=='list':
+            rows=SESSIONS['entries'](workspace,args.agent)
+            print(json.dumps([{k:r[k] for k in ('agent','id','stem','relative','size','mtime')} for r in rows],indent=2) if args.json else SESSIONS['table'](rows))
+            return 0
+        if args.action=='latest':
+            rows=SESSIONS['entries'](workspace,args.agent)
+            if not rows:return 1
+            print(rows[0]['id']);return 0
+        if not args.target:raise ValueError('rm needs a session ID')
+        row=SESSIONS['find'](workspace,args.target,args.agent)
+        if not args.yes:
+            if not sys.stdin.isatty():raise ValueError('rm needs --yes in noninteractive use')
+            if input(f"Remove {row['agent']} session {row['id']}? [y/N] ").lower()!='y':return 0
+        removed=SESSIONS['remove'](workspace,args.target,args.agent)
+        print('Removed '+removed['relative']);return 0
+    except (OSError,ValueError) as exc:
+        print('pisb-sessions: '+str(exc),file=sys.stderr);return 1
+
+if __name__=='__main__':raise SystemExit(main())

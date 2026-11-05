@@ -2,7 +2,7 @@
 
 Three cumulative cached images, independent of the old `~/Code/agent-sandbox` setup. Both native agents and all three Pi providers work across tiers.
 
-**Product packaging:** this source tree is now a local Git repo (`main`, initial commit) with generated caches excluded. A user-local installer supports versioned code installation, XDG config/state/cache separation and explicit public-metadata adoption, without touching credentials or images. No remote/push yet. Still required before claiming portable release quality: platform CI, image provisioning and third-party redistribution review. See [PRODUCT.md](PRODUCT.md).
+**Product packaging:** this source tree is now a local Git repo (`main`, initial commit) with generated caches excluded. A user-local installer supports versioned code installation, XDG config/state/cache separation and explicit public-metadata adoption, without touching credentials or images. No remote/push yet. A clean-checkout build script now provisions the tiers locally; platform CI and public image publication remain pending. See [PRODUCT.md](PRODUCT.md). See [PRODUCT.md](PRODUCT.md).
 
 ## Install from a checkout (code only)
 
@@ -40,7 +40,16 @@ Uninstall removes only installer-owned shims/current link. Full removal is expli
 ~/.local/share/pisb/current/bin/pisb-install --purge --purge-images --yes
 ```
 
-Purge preserves the source checkout, project-local `.pisb` sessions, unlisted secrets/images and standalone sandboxes. Use `pisbl doctor` for offline path/prerequisite metadata. First install still requires `sbx` and provider authentication; images are not provisioned automatically. Run `pisb-install` with Python 3.10+ (current macOS Homebrew Python is fine).
+Purge preserves the source checkout, project-local `.pisb` sessions, unlisted secrets/images and standalone sandboxes. Use `pisbl doctor` for offline path/prerequisite metadata. First install still requires `sbx`, Docker for local image builds, and provider authentication. Provision missing tiers from a clean checkout with `python3 bin/pisb-build --dry-run --target all`, then `--target all --yes`. Run `pisb-install` with Python 3.10+ (current macOS Homebrew Python is fine).
+
+## Provision images from a clean checkout
+
+```sh
+python3 bin/pisb-build --dry-run --target all
+python3 bin/pisb-build --target all --yes
+```
+
+This is network-heavy and ARM64-only: it pulls the pinned official Pi image, downloads verified Claude/yq/Ruff/ast-grep/actionlint/hadolint/typst binaries, builds htmlq and Mermaid CLI, builds RAW/BASE/FULL, and imports the images into sbx. It does not read credentials or call models. Existing image tags are skipped unless `--force`; choose `--target base`, `full`, or `browser` to build only one layer.
 
 ## Commands
 
@@ -53,7 +62,7 @@ pisb --provider openrouter
 pisb --provider codex            # Existing OpenAI Codex LEGACY subscription INSIDE Pi
 pisb --agent claude --tools full # Native Claude subscription, same FULL image
 pisb --agent claude --model opus --effort low
-pisbl                            # Interactive 3-step picker (see below)
+pisbl                            # Interactive 5-step picker (see below)
 ```
 
 `pisbr`, `pisb`, `pisbf`, `pisbl` are installed in the approved Stow module. In an existing terminal run `source ~/.config/zsh/55-pisb.zsh` ONCE, or open a new terminal; don't reload full zshrc. Repo executables bin/pisbr and bin/pisbf also exist. Explicit --tools overrides their starting tier; existing compatibility functions/old aliases stay intact.
@@ -68,14 +77,14 @@ pisbl                            # Interactive 3-step picker (see below)
 | Tier | Image | Logical size | Scope |
 | --- | --- | --- | --- |
 | RAW | local/agent-sbx-raw:agents-v1 | 3.59 GB | Verified agents/auth/private Docker + inherited upstream tools |
-| BASE | local/agent-sbx-base:tools-v1 | 3.90 GB | RAW + useful small utilities/build/data/lint tools |
-| FULL | local/agent-sbx-full:browser-v2 | 7.23 GB | BASE + documents/data/OCR/media + Chromium/Playwright |
+| BASE | local/agent-sbx-base:tools-v2 | 4.07 GB | RAW + small utilities, search/diff/build/lint tools |
+| FULL | local/agent-sbx-full:browser-v3 | 8.51 GB | BASE + documents/data/OCR/media + Chromium/Playwright + Mermaid |
 
 One physical image per TIER, shared by BOTH agents; no per-provider images or rebuild per launch. New guests NEVER auto-update: they reuse these cached images. RAW is not a minimal OS: inherited Go/JDK/compiler tools remain. Deleting parent-layer files from a child wouldn't shrink it; true slim rebuild is a separate task. Old/candidate images kept for rollback.
 
-BASE adds file/zip/zstd, pkg-config/CMake/Ninja/Python-dev/libffi/zlib, ip/ss/nc, git-lfs, shellcheck/shfmt/Ruff, Mike Farah yq/Miller, gawk/envsubst/moreutils/tmux/time/ctags. Noninteractive tool defaults don't cripple the agent TUIs: no global CI/TERM/NO_COLOR/fake Git identity/system-pip override.
+BASE adds file/zip/zstd, pkg-config/CMake/Ninja/Python headers, ip/ss/nc, git-lfs, shellcheck/shfmt/Ruff, ast-grep, bat, delta, just, actionlint, hadolint, yq/Miller, gawk/envsubst/moreutils/tmux/time/ctags. Noninteractive tool defaults don't cripple the agent TUIs: no global CI/TERM/NO_COLOR/fake Git identity/system-pip override.
 
-FULL adds Pandoc/Poppler/qpdf, XML/metadata/HTML tools/fonts, hash-locked Python office/PDF/data stack, WeasyPrint/MarkItDown/DuckDB/pandas, Tesseract eng/por + OCRmyPDF/Ghostscript, FFmpeg/ImageMagick/Graphviz/SVG and image/audio tools. Use **python-docs** for the correct image-owned document venv.
+FULL adds Pandoc/Poppler/qpdf/mutool, typst, htmlq, XML/metadata/HTML tools/fonts, hash-locked Python office/PDF/data stack, WeasyPrint/MarkItDown/DuckDB/pandas, Tesseract eng/por/osd + OCRmyPDF/Ghostscript, FFmpeg/ImageMagick/Graphviz/SVG/Mermaid and image/audio tools. Use **python-docs** for the correct image-owned document venv.
 
 **No LibreOffice**: no full-fidelity Office->PDF or spreadsheet formula recalculation. Formulas are preserved, not computed. HTML->PDF/text extraction/rendering/OCR are supported and tested. Chromium/Playwright is included; TeX/cloud SDK/large speech models stay out. Full means the curated toolkit, not literally every project ecosystem.
 
@@ -95,14 +104,14 @@ A normal launch reuses the cached tier image with `--pull never`. Nothing upgrad
 | apt packages and runtimes | Frozen in today's image, but NOT snapshot-pinned for future rebuilds |
 | MicroVM kernel | Supplied by the Sandboxes runtime, not image apt; NOT upgraded by an image refresh |
 
-`pisbl` is a three-step arrow-key picker: **tier -> agent/provider -> image**.
+`pisbl` is a five-step arrow-key picker: **tier -> agent/provider -> session -> instruction profile -> image**.
 
 ```sh
 pisbl               # interactive
 pisbl --plan        # print the exact command, start nothing
 ```
 
-Its third step offers the pinned cache, any verified cached OS refresh, or **build a new apt refresh**. The update path:
+Its final step offers the pinned cache, any verified cached OS refresh, or **build a new apt refresh**. The update path:
 
 - shows a plan first and requires explicit confirmation;
 - builds a NEW image with `apt-get update`, conservative `upgrade`, `autoremove` and `clean`; **no** `full-upgrade`, `--purge` or `sudo`;
@@ -148,7 +157,7 @@ Only one intended project shared read-write at its ORIGINAL absolute path (not /
 
 ## Instructions and disposable state
 
-Renderer appends environment files only: `common` + `tools-raw` + optional `tools-base` + optional `tools-full`. Raw has no knowledge of higher tiers; base does not mention full. Pi receives `AGENTS.md`; native Claude receives `CLAUDE.md`; **the text is identical**. Current custom content is 444 words (raw), 606 (base), 861 (full) — about 627/850/1,229 rough tokens (chars/4). Tools are listed one per line with a short description. Provider names, billing, agent-specific wording, semantic search and detailed reference files are no longer in the prompt. See [INSTRUCTIONS.md](INSTRUCTIONS.md). Instructions are generated per launch in the guest workspace parent; project instructions are not overwritten and no image rebuild is needed.
+Renderer appends environment files only: `common` + `tools-raw` + optional `tools-base` + optional `tools-full`. Raw has no knowledge of higher tiers; base does not mention full. Pi receives `AGENTS.md`; native Claude receives `CLAUDE.md`; **the text is identical**. Current custom content is 444 words (raw), 650 (base), 1,002 (full) — about 627/913/1,438 rough tokens (chars/4). Tools are listed one per line with a short description. Provider names, billing, agent-specific wording, semantic search and detailed reference files are no longer in the prompt. See [INSTRUCTIONS.md](INSTRUCTIONS.md). Instructions are generated per launch in the guest workspace parent; project instructions are not overwritten and no image rebuild is needed.
 
 Fresh UUID, local attached --rm, cached --pull never. Project edits/host secrets/templates persist; guest config/cache/packages/Docker data don't.
 
@@ -163,8 +172,25 @@ pisb --agent claude -- -r   # Claude picker
 
 This is project-local, not a host agent-config mount; removing the guest does not remove sessions, but deleting the project does. Use `--sessions off` for an ephemeral run. Session transcripts can contain sensitive prompts/tool output; they are not committed by default, but treat them as private. Crash/SIGKILL cleanup and elapsed token expiry boundaries aren't fully tested; inspect sbx ls, never bulk-prune.
 
+Session management:
+
+```sh
+pisb sessions list
+pisb sessions list --agent pi
+pisb sessions rm <session-id>
+pisb sessions rm <session-id> --agent claude --yes
+```
+
+`pisbl` can resume the latest session or open the session list. Use `--session resume` / `--session off` for noninteractive plans.
+
+Instruction profiles append a selected `AGENTS.md` after the environment files. Example profiles `coding` and `review` are included; add your own under `profiles/<name>/AGENTS.md` (or `~/.config/pisb/profiles` after installation).
+
 ## Verified / next
 
-114 unit tests, all six kit validations, real Pi+Claude replies/context on ALL tiers, OR/Codex regressions, fake-file document/PDF/OCR/diagram/media operations in FULL (Docker AND sbx), BASE private Docker/nested project writes. All owned guests10CPU/24GiB and automatically removed. No real credential read/logged by assistant. Live scripts deliberately spend real usage; unit/format tests don't authenticate.
+122 unit tests, all six kit validations, real Pi+Claude replies/context on ALL tiers, OR/Codex regressions, fake-file document/PDF/OCR/diagram/media operations in FULL (Docker AND sbx), BASE private Docker/nested project writes, plus new BASE/FULL tool checks including Mermaid and typst. All owned guests10CPU/24GiB and automatically removed. No real credential read/logged by assistant. Live scripts deliberately spend real usage; unit/format tests don't authenticate.
 
-Optional selectable profiles are proposed under profiles/<name>/AGENTS.md; no new menu step/selection flag implemented yet. First agree on the concise base and profile convention. Source only ~/.config/zsh/55-pisb.zsh if needed; full zshrc reload has an unrelated old pidcv collision (untouched). No semantic-search integration. [NOTES.md](NOTES.md) tracks phases. Future optional additions: exact Office rendering/LibreOffice, additional browser integrations/TeX/speech ecosystems, true slim raw, offline startup, snapshot-pinned apt rebuilds and deliberate agent/runtime upgrades. Ask before host installations, dotfile edits, deletion/global policy changes.
+Optional instruction profiles now work in `pisbl` or via `pisb --profile NAME`; folders live in `profiles/<name>/AGENTS.md`. Session management is available with `pisb sessions list` and `pisb sessions rm ID --yes`. Source only ~/.config/zsh/55-pisb.zsh if needed; full zshrc reload has an unrelated old pidcv collision (untouched). No semantic-search integration. [NOTES.md](NOTES.md) tracks phases. Future optional additions: exact Office rendering/LibreOffice, additional browser integrations/TeX/speech ecosystems, true slim raw, offline startup, snapshot-pinned apt rebuilds and deliberate agent/runtime upgrades. Ask before host installations, dotfile edits, deletion/global policy changes.
+
+## License
+
+The project code is MIT licensed. Bundled third-party tools, agent binaries, and images keep their own licenses; review them before redistribution. See [LICENSE](LICENSE).

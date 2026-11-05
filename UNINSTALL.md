@@ -71,6 +71,15 @@ rm -rf /path/to/project/.pisb
 
 They can contain prompts, model responses, tool arguments, and command output. Treat them as private. `.pisb/.gitignore` contains `*`, so Git ignores them.
 
+List or remove saved sessions from the project:
+
+```sh
+pisb sessions list
+pisb sessions rm <session-id> --yes
+```
+
+Deleting a session is separate from uninstalling the application.
+
 ## Source checkout and development shell functions
 
 The Git source checkout is separate from the installed application. Remove it separately if desired:

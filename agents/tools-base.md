@@ -1,6 +1,12 @@
 # More tools
 
 - `file` — identify file type.
+- `bat` — read files with line numbers; use `--paging=never`.
+- `delta` — readable Git diffs.
+- `just` — task runner for `justfile`.
+- `ast-grep` — structural search and rewrite for code.
+- `actionlint` — lint GitHub Actions workflows.
+- `hadolint` — lint Dockerfiles.
 - `zip` — create or extract ZIP archives.
 - `zstd` — zstd compression.
 - `pkg-config` — compiler and linker flags.

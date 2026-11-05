@@ -9,6 +9,7 @@ import shutil
 import sys
 ROOT=Path(__file__).resolve().parent.parent
 PATHS=runpy.run_path(str(ROOT/'lib/pisb_paths.py'))
+PROFILES=runpy.run_path(str(ROOT/'lib/pisb_profiles.py'))
 
 
 def main():
@@ -25,7 +26,8 @@ def main():
       'imageArchitecture':'current artifacts arm64 only','imagesAutoProvisioned':False,
       'brokerPortability':'existing inspected host Pi SDK/Homebrew path still Mac-specific; no automatic host SDK installation',
       'sessionStorage':'project-local .pisb/sessions/{pi,claude}; survives guest removal',
-      'sessionHostMount':False,'profilePickerImplemented':False,'realCredentialsInspected':False,'networkOrModelCalls':0,
+      'sessionHostMount':False,'instructionProfiles':[p['id'] for p in PROFILES['listing'](ROOT)],'profilePickerImplemented':True,
+      'sessionCommands':['list','rm','latest'],'realCredentialsInspected':False,'networkOrModelCalls':0,
       'note':'Presence is not real token validity, daemon health or image availability. No login/credential commands executed.'}
     print(json.dumps(report,indent=2))
     return 0 if prerequisites['sbx'] and layout.defaults.is_file() else 1

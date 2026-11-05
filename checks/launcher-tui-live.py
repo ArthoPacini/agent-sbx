@@ -27,8 +27,12 @@ def drive(mode):
                 os.write(fd,b'\x1b' if mode=='cancel' else (b'\x1bOB\r' if mode=='cached' else b'\x1bOA\r'));step=1
             elif step==1 and 'Agent /' in text:
                 os.write(fd,b'\x1bOB\x1bOB\x1bOB\r' if mode=='cached' else b'\r');step=2
-            elif step==2 and 'Cached image' in text:
-                os.write(fd,b'\r' if mode=='cached' else b'\x1bOB\r');step=3
+            elif step==2 and '3/5: Session' in text:
+                os.write(fd,b'\r');step=3
+            elif step==3 and 'Instruction profile' in text:
+                os.write(fd,b'\x1bOB\r' if mode=='cached' else b'\r');step=4
+            elif step==4 and 'Cached image' in text:
+                os.write(fd,b'\r' if mode=='cached' else b'\x1bOB\r');step=5
         if not finished:os.kill(pid,signal.SIGTERM);raise RuntimeError('Local dry-run TUI timed out')
         _,status=os.waitpid(pid,0)
         assert os.waitstatus_to_exitcode(status)==0
@@ -44,7 +48,8 @@ def drive(mode):
             assert matches
             selected=matches[-1]['selection']
             assert selected['tier']=='full' and selected['profile']=='claude'
-            assert selected['image_version']=='pinned' and selected['sessions']=='persistent'
+            assert selected['image_version']=='pinned' and selected['session']=='persistent'
+            assert selected['instruction_profile']=='coding' and selected['resume'] is False
             assert matches[-1]['sandboxStarted'] is False
         else:assert 'Plan only: no build/network/launch.' in text and '"kernelUpdated": false' in text
         print(json.dumps({'mode':mode,'result':'PASS','actualArrowEnterKeys':mode!='cancel','cancelKey':mode=='cancel',

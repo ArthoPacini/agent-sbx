@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Provision images from a clean checkout using pinned public sources.
+
+This is explicit and network-heavy: official Pi image, public binaries, npm,
+Rust builder for htmlq, Docker builds, and sbx import. No credentials/models.
+"""
+import argparse
+import base64
+import hashlib
+import io
+import json
+from pathlib import Path
+import platform
+import runpy
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import zipfile
+from urllib.request import Request, urlopen
+
+ROOT=Path(__file__).resolve().parent.parent
+TARGETS=('raw','base','full','browser')
+
+
+def paths():
+    tiers=json.loads((ROOT/'layers/tiers.json').read_text())
+    return {'raw':tiers['raw']['image'],'base':tiers['base']['image'],
+            'full':tiers['full']['image'],'browser':tiers['full']['image']}
+
+
+def exists(tag):
+    return subprocess.run(['docker','image','inspect',tag],capture_output=True).returncode==0
+
+
+def run(command,dry=False,log=None):
+    print('+ '+' '.join(str(c) for c in command),flush=True)
+    if dry:return
+    if log:
+        with log.open('ab') as out:subprocess.run(command,check=True,stdout=out,stderr=subprocess.STDOUT)
+    else:subprocess.run(command,check=True)
+
+
+def fetch(url,expected,dry=False):
+    print('download '+url,flush=True)
+    if dry:return b''
+    data=urlopen(Request(url,headers={'User-Agent':'pisb-build'}),timeout=180).read()
+    got='sha256:'+hashlib.sha256(data).hexdigest()
+    if got!=expected:raise RuntimeError('checksum mismatch for '+url)
+    return data
+
+
+def stage_base(folder,dry=False):
+    lock=json.loads((ROOT/'layers/tools-lock.json').read_text());new=json.loads((ROOT/'layers/tools-lock-v2.json').read_text())
+    if dry:
+        print('stage yq, ruff, ast-grep, sg, actionlint, hadolint',flush=True);return
+    folder.mkdir(parents=True,exist_ok=True)
+    (folder/'yq').write_bytes(fetch(lock['yq']['url'],'sha256:'+lock['yq']['sha256']))
+    wheel=fetch(lock['ruff']['wheel'],'sha256:'+lock['ruff']['wheelSha256'])
+    with zipfile.ZipFile(io.BytesIO(wheel)) as archive:
+        name=next(n for n in archive.namelist() if n.endswith('/ruff'))
+        (folder/'ruff').write_bytes(archive.read(name))
+    with zipfile.ZipFile(io.BytesIO(fetch(new['ast-grep']['url'],'sha256:'+new['ast-grep']['sha256']))) as archive:
+        for name in archive.namelist():
+            leaf=name.split('/')[-1]
+            if leaf in ('ast-grep','sg'):(folder/leaf).write_bytes(archive.read(name))
+    with tarfile.open(fileobj=io.BytesIO(fetch(new['actionlint']['url'],'sha256:'+new['actionlint']['sha256'])),mode='r:gz') as archive:
+        member=next(m for m in archive.getmembers() if m.name.endswith('actionlint'))
+        (folder/'actionlint').write_bytes(archive.extractfile(member).read())
+    (folder/'hadolint').write_bytes(fetch(new['hadolint']['url'],'sha256:'+new['hadolint']['sha256']))
+    for name in ('yq','ruff','ast-grep','sg','actionlint','hadolint'):(folder/name).chmod(0o755)
+    (folder/'Dockerfile').write_bytes((ROOT/'layers/base/Dockerfile').read_bytes())
+
+
+def stage_full(folder,dry=False):
+    new=json.loads((ROOT/'layers/tools-lock-v2.json').read_text())
+    if dry:
+        print('stage typst, requirements.lock, python-docs, Dockerfile',flush=True);return
+    folder.mkdir(parents=True,exist_ok=True)
+    with tarfile.open(fileobj=io.BytesIO(fetch(new['typst']['url'],'sha256:'+new['typst']['sha256'])),mode='r:xz') as archive:
+        member=next(m for m in archive.getmembers() if m.name.endswith('/typst') or m.name=='typst')
+        (folder/'typst').write_bytes(archive.extractfile(member).read())
+    (folder/'typst').chmod(0o755)
+    shutil.copyfile(ROOT/'layers/full/requirements.lock',folder/'requirements.lock')
+    shutil.copyfile(ROOT/'layers/full/python-docs',folder/'python-docs')
+    (folder/'python-docs').chmod(0o755)
+    (folder/'Dockerfile').write_bytes((ROOT/'layers/full/Dockerfile').read_bytes())
+
+
+def stage_claude(folder,dry=False):
+    lock=json.loads((ROOT/'flavors/base/claude-lock.json').read_text());artifact=lock['artifacts']['claude-code-linux-arm64']
+    if dry:
+        print('stage official Claude linux-arm64 artifact: '+artifact['url'],flush=True);return
+    folder.mkdir(parents=True,exist_ok=True)
+    data=urlopen(Request(artifact['url'],headers={'User-Agent':'pisb-build'}),timeout=180).read()
+    expected=base64.b64encode(hashlib.sha512(data).digest()).decode();assert 'sha512-'+expected==artifact['integrity'],'Claude artifact SRI mismatch'
+    with tarfile.open(fileobj=io.BytesIO(data),mode='r:gz') as archive:
+        for leaf in ('claude','LICENSE.md','README.md','package.json'):
+            member=archive.getmember('package/'+leaf)
+            (folder/leaf).write_bytes(archive.extractfile(member).read())
+    (folder/'claude').chmod(0o755)
+    (folder/'Dockerfile').write_bytes((ROOT/'flavors/base/Dockerfile').read_bytes())
+
+
+def build(target,dry=False,force=False):
+    tags=paths();raw=tags['raw'];base=tags['base'];full='docker.io/local/agent-sbx-full:tools-v2';browser=tags['full']
+    work=ROOT/'.run/builds/provision';log=work/'build.log'
+    if not dry:work.mkdir(parents=True,exist_ok=True)
+    wanted={'raw','base','full','browser'} if target=='all' else {target}
+    raw_needed=('raw' in wanted or bool(wanted & {'base','full','browser'})) and (not exists(raw) or (force and target in {'raw','all'}))
+    base_needed=bool(wanted & {'base','full','browser'}) and (not exists(base) or (force and target in {'base','all'}))
+    full_needed=bool(wanted & {'full','browser'}) and (not exists(full) or (force and target in {'full','all'}))
+    browser_needed='browser' in wanted and (not exists(browser) or (force and target in {'browser','all'}))
+    if not raw_needed:print('exists '+raw+' (skip)',flush=True)
+    if not base_needed:print('exists '+base+' (skip)',flush=True)
+    if not full_needed:print('exists '+full+' (skip)',flush=True)
+    if not browser_needed:print('exists '+browser+' (skip)',flush=True)
+    if raw_needed:
+        stage_claude(work/'claude',dry)
+        raw_lock=json.loads((ROOT/'layers/raw-lock.json').read_text())
+        run(['docker','build','--platform','linux/arm64','--pull','--progress=plain','-f',str(ROOT/'flavors/pi-tools/Dockerfile'),'-t','docker.io/local/pisb-build/pi-tools:dev','--build-arg','PI_IMAGE='+raw_lock['piImage'],str(ROOT/'flavors/pi-tools')],dry,log)
+        run(['docker','build','--platform','linux/arm64','--pull=false','--progress=plain','-f',str(ROOT/'flavors/pi-commandcode/Dockerfile'),'-t','docker.io/local/pisb-build/pi-commandcode:dev','--build-arg','TOOLS_IMAGE=docker.io/local/pisb-build/pi-tools:dev',str(ROOT/'flavors/pi-commandcode')],dry,log)
+        run(['docker','build','--platform','linux/arm64','--pull=false','--progress=plain','-f',str(work/'claude/Dockerfile'),'-t',raw,'--build-arg','BASE_IMAGE=docker.io/local/pisb-build/pi-commandcode:dev',str(work/'claude')],dry,log)
+    if base_needed:
+        stage_base(work/'base',dry)
+        run(['docker','build','--platform','linux/arm64','--progress=plain','-f',str(work/'base/Dockerfile'),'-t',base,'--build-arg','RAW_IMAGE='+raw,str(work/'base')],dry,log)
+    if full_needed:
+        stage_full(work/'full',dry)
+        run(['docker','build','--platform','linux/arm64','--progress=plain','-f',str(work/'full/Dockerfile'),'-t',full,'--build-arg','BASE_IMAGE='+base,str(work/'full')],dry,log)
+    if browser_needed:
+        run(['docker','build','--platform','linux/arm64','--progress=plain','-f',str(ROOT/'layers/browser/Dockerfile'),'-t',browser,'--build-arg','FULL_IMAGE='+full,str(ROOT/'layers/browser')],dry,log)
+    if not dry and any((raw_needed,base_needed,full_needed,browser_needed)):
+        archive=work/'images.tar'
+        available=[tag for tag in (raw,base,full,browser) if exists(tag)]
+        if not available:raise RuntimeError('No built image is available to import')
+        run(['docker','image','save','-o',str(archive),*available],False,log)
+        run(['sbx','template','load',str(archive)],False,log)
+    return {'tags':{'raw':raw,'base':base,'full':full,'browser':browser},'target':target,'dryRun':dry,'force':force,
+            'build':{'raw':raw_needed,'base':base_needed,'full':full_needed,'browser':browser_needed}}
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--target',choices=['all','raw','base','full','browser'],default='all')
+    parser.add_argument('--dry-run',action='store_true')
+    parser.add_argument('--force',action='store_true')
+    parser.add_argument('--yes',action='store_true')
+    args=parser.parse_args()
+    try:
+        if platform.machine() not in {'arm64','aarch64'}:raise ValueError('this build lock is linux/arm64 only')
+        if not shutil.which('docker'):raise ValueError('docker is required for image builds')
+        if not shutil.which('sbx'):raise ValueError('sbx is required for image import')
+        print(json.dumps({'target':args.target,'dryRun':args.dry_run,'force':args.force,
+          'note':'network-heavy build from official Pi image, public binaries, npm, Rust htmlq; no credentials/models'},indent=2))
+        if args.dry_run:
+            build(args.target,True,args.force);return 0
+        if not args.yes:
+            if not sys.stdin.isatty() or input('Build/import images? [y/N] ').lower()!='y':return 0
+        result=build(args.target,False,args.force);print(json.dumps(result,indent=2));return 0
+    except (OSError,ValueError,RuntimeError,subprocess.SubprocessError,KeyError,tarfile.TarError,zipfile.BadZipFile) as exc:
+        print('pisb-build: '+str(exc),file=sys.stderr);return 1
+
+
+if __name__=='__main__':raise SystemExit(main())

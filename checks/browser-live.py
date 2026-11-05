@@ -5,7 +5,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parent.parent
 RUNNER=runpy.run_path(str(ROOT/'bin/pisb-run'))
 RENDERER=runpy.run_path(str(ROOT/'bin/pisb-prepare-kit'))
-IMAGE='docker.io/local/agent-sbx-full:browser-v2'
+IMAGE='docker.io/local/agent-sbx-full:browser-v3'
 
 
 def inventory():return json.loads(subprocess.check_output(['sbx','ls','--json'],text=True,timeout=15))

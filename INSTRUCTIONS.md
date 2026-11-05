@@ -28,8 +28,8 @@ Measured custom content:
 | Tier | Words | Chars | Lines | Rough tokens (chars/4) |
 |---|---:|---:|---:|---:|
 | raw | 444 | 2,506 | 71 | 627 |
-| base | 606 | 3,399 | 100 | 850 |
-| full | 861 | 4,917 | 152 | 1,229 |
+| base | 650 | 3,668 | 106 | 917 |
+| full | 1,002 | 5,748 | 172 | 1,437 |
 
 The prompt covers:
 
@@ -47,13 +47,13 @@ Each tool has a one-line description. The files deliberately omit semantic searc
 
 The detailed `agents/reference/` files and separate browser fragment were removed. `tools-full.md` now includes the browser entrypoint. `flavors/pi-commandcode/AGENTS.md` and `flavors/claude/CLAUDE.md` were removed; the historical `pi-tools` recipe still uses its own AGENTS.md for compatibility.
 
-## Optional profiles (not implemented)
+## Optional profiles (implemented)
 
-`profiles/<name>/AGENTS.md` remains the proposed extension point for user behaviour/style profiles. The launcher picker is not implemented. When added, profile text should append after the environment files, never replace environment/security facts.
+`profiles/<name>/AGENTS.md` appends a selected behaviour/style profile after the environment files. The launcher has an Instruction profile step, and `pisb --profile NAME` works directly. `coding` and `review` are examples. Profiles never replace environment/security facts.
 
 ## Verification
 
-114 unit tests pass. They check:
+122 unit tests pass. They check:
 
 - Pi and Claude receive identical content for each tier
 - no provider/agent names appear

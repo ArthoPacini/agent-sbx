@@ -12,6 +12,7 @@ import uuid
 ROOT = Path(__file__).resolve().parent.parent
 IMAGES = runpy.run_path(str(ROOT / 'lib/pisb_images.py'))
 PATHS = runpy.run_path(str(ROOT / 'lib/pisb_paths.py'))
+PROFILES = runpy.run_path(str(ROOT / 'lib/pisb_profiles.py'))
 THINKING_LEVELS = {"off", "minimal", "low", "medium", "high", "xhigh", "max"}
 PROVIDER_FIELDS = {"commandcode": "commandcode_model", "openrouter": "model", "chatgpt": "chatgpt_model"}
 PROVIDER_PREFIXES = {"commandcode": "commandcode", "openrouter": "openrouter", "chatgpt": "openai-codex"}
@@ -36,6 +37,8 @@ Launcher options (consumed here, NOT forwarded as sbx model features):
   --effort LEVEL                  Claude-only effort override
   --image-version ID              verified cached OS-refresh build (pisbl picker); default pinned
   --sessions persistent|off       project-local agent sessions across guest removal (default persistent)
+  --profile NAME                  append a project instruction profile from the profiles folder
+  sessions list|rm|latest         manage saved project sessions
   --cpus N --memory SIZE           resource overrides (see defaults.json; shipped 10 / 24g)
   --help                          this help; no sandbox started
 
@@ -95,7 +98,9 @@ def validate_claude_model(value):
 
 def runtime_kit(selection):
     base = 'claude' if selection['agent'] == 'claude' else RUNTIME_KIT
-    return IMAGES['kit_name'](base,selection['toolset'],selection.get('image_version','pinned'))
+    name=IMAGES['kit_name'](base,selection['toolset'],selection.get('image_version','pinned'))
+    if selection.get('profile','none') != 'none':name += '-p-' + selection['profile']
+    return name
 
 
 def parse_selection(flavor: str, arguments: list[str], defaults: dict) -> dict:
@@ -113,7 +118,7 @@ def parse_selection(flavor: str, arguments: list[str], defaults: dict) -> dict:
     while index < len(before):
         argument = before[index]
         option, equals, value = argument.partition("=")
-        if option in {"--agent", "--provider", "--tools", "--model", "--thinking", "--effort", "--image-version", "--sessions"}:
+        if option in {"--agent", "--provider", "--tools", "--model", "--thinking", "--effort", "--image-version", "--sessions", "--profile"}:
             if not equals:
                 index += 1
                 if index >= len(before) or before[index].startswith("-"):
@@ -136,6 +141,8 @@ def parse_selection(flavor: str, arguments: list[str], defaults: dict) -> dict:
             elif not argument.startswith("-"):
                 selection["workspaces"].append(argument)
         index += 1
+    selection['profile'] = overrides.get('--profile','none')
+    if selection['profile'] != 'none':PROFILES['read'](ROOT,selection['profile'])
     selection['sessions'] = overrides.get('--sessions','persistent')
     if selection['sessions'] not in {'persistent','off'}:
         raise ValueError('sessions must be persistent or off')
@@ -352,6 +359,8 @@ def main() -> int:
     if len(sys.argv) < 2:
         print("pisb-run: expected pi, pi-raw, pi-full, pi-tools or pi-commandcode", file=sys.stderr); return 1
     flavor, arguments = sys.argv[1], sys.argv[2:]
+    if arguments[:1] == ['sessions']:
+        os.execv(sys.executable, [sys.executable, str(ROOT / 'bin/pisb-sessions'), *arguments[1:]])
     if arguments in (["--help"], ["-h"]):
         print(HELP); return 0
     try:
@@ -368,7 +377,7 @@ def main() -> int:
             variable = 'PISB_EXPECTED_CLAUDE_ID' if selection['agent'] == 'claude' else 'PISB_EXPECTED_CODEX_ID'
             command[boundary:boundary] = ['-e', f'{variable}={identifier}']
         agent_flavor = 'claude' if selection['agent'] == 'claude' else RUNTIME_KIT
-        runpy.run_path(str(ROOT / 'bin/pisb-prepare-kit'))['prepare'](ROOT, agent_flavor, selection['toolset'], selection['image_version'])
+        runpy.run_path(str(ROOT / 'bin/pisb-prepare-kit'))['prepare'](ROOT, agent_flavor, selection['toolset'], selection['image_version'], selection['profile'])
         name = command[command.index('--name') + 1]
         cpus = command[command.index('--cpus') + 1]; memory = command[command.index('--memory') + 1]
         session_note = ('sessions='+session['path']) if session else 'sessions=off'

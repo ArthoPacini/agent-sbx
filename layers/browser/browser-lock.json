@@ -1,27 +1,13 @@
 {
   "playwright": "1.64.1",
-  "image": "docker.io/local/agent-sbx-full:browser-v2",
-  "imageId": "sha256:6f25b410cc022e73619891e368f276bc57a56db665dfc683e74fd564861bee00",
-  "parentImage": "docker.io/local/agent-sbx-full:tools-v1",
-  "parentImageId": "sha256:18249a77fdd5554913f1de812482c7c84e0a15c55e2be7ee0f660792581a8ea7",
-  "browsers": [
-    {
-      "name": "chromium",
-      "revision": "1248",
-      "installByDefault": true,
-      "browserVersion": "156.0.8078.4",
-      "title": "Chrome for Testing"
-    },
-    {
-      "name": "chromium-headless-shell",
-      "revision": "1248",
-      "installByDefault": true,
-      "browserVersion": "156.0.8078.4",
-      "title": "Chrome Headless Shell"
-    }
-  ],
-  "installedPlatforms": [
-    "linux-arm64"
-  ],
-  "browserCache": "/opt/pisb-browsers"
+  "mermaidCli": "12.2.0",
+  "image": "docker.io/local/agent-sbx-full:browser-v3",
+  "imageId": "sha256:1da767a794c98abb09e6e82811a6094fb2f9a34923d43d6aaadb76e42510fd9e",
+  "sizeBytes": 8510493242,
+  "parentImage": "docker.io/local/agent-sbx-full:tools-v2",
+  "parentImageId": "sha256:23ae3c797e50aeeca01e5a611922dc5ab9730c911e52f496d7bbcd9fc9ea8f75",
+  "chromiumRevision": "1248",
+  "chromiumVersion": "156.0.8078.4",
+  "browserCache": "/opt/pisb-browsers",
+  "puppeteerConfig": "/opt/pisb-browser/puppeteer.json"
 }

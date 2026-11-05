@@ -38,7 +38,8 @@ class TierTests(unittest.TestCase):
 
     def test_base_is_utilities_not_documents_and_safe_environment(self):
         dockerfile=(ROOT/'layers/base/Dockerfile').read_text()
-        for tool in ('file zip zstd','pkg-config','cmake','ninja-build','git-lfs','shellcheck','miller'):
+        for tool in ('file zip zstd','pkg-config','cmake','ninja-build','git-lfs','shellcheck','miller',
+                     'bat git-delta just','ast-grep','actionlint','hadolint'):
             self.assertIn(tool,dockerfile)
         for forbidden in ('CI=true','TERM=dumb','NO_COLOR=1','EDITOR=true','PIP_BREAK_SYSTEM_PACKAGES','libreoffice','pandoc'):
             self.assertNotIn(forbidden,dockerfile)
@@ -48,6 +49,8 @@ class TierTests(unittest.TestCase):
         dockerfile=(ROOT/'layers/full/Dockerfile').read_text()
         active='\n'.join(x for x in dockerfile.splitlines() if not x.lstrip().startswith('#'))
         self.assertNotIn('libreoffice',active)
+        for tool in ('mupdf-tools','typst','htmlq','tesseract-ocr-osd'):
+            self.assertIn(tool,active)
         self.assertIn('--require-hashes',active)
         self.assertIn('--only-binary :all:',active)
         self.assertIn('exec /opt/pisb-full/venv/bin/python "$@"',(ROOT/'layers/full/python-docs').read_text())

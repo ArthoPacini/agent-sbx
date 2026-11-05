@@ -61,6 +61,6 @@ python3 bin/pisb-prepare-kit pi-tools
 sbx kit validate "$PWD/.run/kits/pi-tools" --offline
 ```
 
-114 current unit tests pass. Two real disposable launches were observed at 10 CPUs / 24,576 MiB, with distinct IDs and successful cleanup; no model API calls were needed. Existing guests/project files were preserved. Report: `.run/checks/disposable-live.json`.
+122 current unit tests pass. Two real disposable launches were observed at 10 CPUs / 24,576 MiB, with distinct IDs and successful cleanup; no model API calls were needed. Existing guests/project files were preserved. Report: `.run/checks/disposable-live.json`.
 
 For the lower-level image build/import commands and historical test details, see [NOTES.md](../../NOTES.md). The tested build used an exact ARM64 base digest; Dockerfile defaults/local tags remain mutable, and apt sources are not snapshot-pinned. No images or pre-existing guests were deleted for this lifecycle change.

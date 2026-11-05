@@ -11,6 +11,7 @@ import runpy
 ROOT = Path(__file__).resolve().parent.parent
 IMAGES = runpy.run_path(str(ROOT / 'lib/pisb_images.py'))
 PATHS = runpy.run_path(str(ROOT / 'lib/pisb_paths.py'))
+PROFILES = runpy.run_path(str(ROOT / 'lib/pisb_profiles.py'))
 
 
 def canonical_toolset(toolset):
@@ -20,7 +21,7 @@ def canonical_toolset(toolset):
     return toolset
 
 
-def render_spec(root: Path, flavor: str, toolset: str = 'base', image_version: str = 'pinned') -> dict:
+def render_spec(root: Path, flavor: str, toolset: str = 'base', image_version: str = 'pinned', profile_name: str = 'none') -> dict:
     """Read only this project's reviewed descriptor and instruction fragments."""
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", flavor):
         raise ValueError("flavour must contain lowercase letters/digits separated by hyphens")
@@ -41,13 +42,16 @@ def render_spec(root: Path, flavor: str, toolset: str = 'base', image_version: s
                 raise ValueError('Unexpected capability fragment')
             fragments.append((root / 'agents' / filename).read_text(encoding='utf-8').strip())
         if toolset != 'base':spec['name'] += '-' + toolset
+        if profile_name != 'none':
+            fragments.append(PROFILES['read'](root,profile_name))
+            spec['name'] += '-p-' + profile_name
         if image_version != 'pinned':
             spec['name'] += '-os-' + image_version
             fragments.append('# Selected cached OS refresh\n\nThis is a validated apt-refreshed image, not the original pinned cache. '
                 'Versions in baseline capability inventories are reference versions; check actual apt-managed runtimes/tools with --version. '
                 'Pinned agent/application components remain unchanged. The microVM kernel is managed by the runtime, not image apt.')
-    elif toolset != 'base':
-        raise ValueError('Historical flavour only supports its original base recipe')
+    elif toolset != 'base' or profile_name != 'none':
+        raise ValueError('Historical flavour only supports its original base recipe without profiles')
     else:
         fragments.append((root / 'flavors' / flavor / 'AGENTS.md').read_text(encoding='utf-8').strip())
     profile['content'] = '\n\n---\n\n'.join(fragments) + '\n'
@@ -67,10 +71,11 @@ def render_spec(root: Path, flavor: str, toolset: str = 'base', image_version: s
     return spec
 
 
-def prepare(root: Path, flavor: str, toolset: str = 'base', image_version: str = 'pinned') -> Path:
+def prepare(root: Path, flavor: str, toolset: str = 'base', image_version: str = 'pinned', profile_name: str = 'none') -> Path:
     toolset = canonical_toolset(toolset)
-    spec = render_spec(root, flavor, toolset, image_version)
+    spec = render_spec(root, flavor, toolset, image_version, profile_name)
     kit_name = IMAGES['kit_name'](flavor,toolset,image_version)
+    if profile_name != 'none':kit_name += '-p-' + profile_name
     output = PATHS['paths'](root).kits / kit_name / 'spec.yaml'
     output.parent.mkdir(parents=True, exist_ok=True)
     # JSON is a YAML subset accepted by sbx. No host YAML package is required.
@@ -83,9 +88,10 @@ def main() -> int:
     parser.add_argument("flavor", help="flavour directory, for example pi-tools")
     parser.add_argument('--tools', default='base', choices=['raw', 'base', 'full', 'docs', 'ocr'])
     parser.add_argument('--image-version',default='pinned')
+    parser.add_argument('--profile',default='none')
     args = parser.parse_args()
     try:
-        kit = prepare(ROOT, args.flavor, args.tools, args.image_version)
+        kit = prepare(ROOT, args.flavor, args.tools, args.image_version, args.profile)
     except (OSError, ValueError) as error:
         parser.exit(1, f"pisb-prepare-kit: {error}\n")
     print(kit)

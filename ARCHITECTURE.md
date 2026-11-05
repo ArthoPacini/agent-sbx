@@ -10,7 +10,7 @@
 
 ## One physical image per tier (three total)
 
-Current registry layers/tiers.json: raw local/agent-sbx-raw:agents-v1, base local/agent-sbx-base:tools-v1 (default), full local/agent-sbx-full:browser-v2. Model/agent binaries and auth are identical across tiers. The following original shared image is now the RAW foundation, not the added-utilities base:
+Current registry layers/tiers.json: raw local/agent-sbx-raw:agents-v1, base local/agent-sbx-base:tools-v2 (default), full local/agent-sbx-full:browser-v3. Model/agent binaries and auth are identical across tiers. The following original shared image is now the RAW foundation, not the added-utilities base:
 
 `docker.io/local/agent-sbx-base:pi-1.4.0-claude-2.1.317`
 
@@ -57,7 +57,7 @@ Pi profile uses AGENTS.md; native profile deliberately uses CLAUDE.md. Current C
 
 Normal native project settings/instructions load; a test's --setting-sources user restriction excluded those sources and was removed. Host configuration/skills/SSH/MCP aren't imported; semantic-search integration is excluded. Fresh launches solve instruction freshness without rebuilding or syncing persistent guests.
 
-Custom instruction profiles are now environment-only and append-only: raw 444 words, base 606, full 861; no agent/provider-specific prompt text or guest reference injection. Optional profiles/<name>/AGENTS.md and a new launcher selection step are proposed, not implemented yet; core environment/tool facts remain separate. See INSTRUCTIONS.md.
+Custom instruction profiles are environment-only and append-only: raw 444 words, base 650, full 1,002; no agent/provider-specific prompt text or guest reference injection. Optional `profiles/<name>/AGENTS.md` profiles are implemented in `pisb` and `pisbl`; core environment/tool facts remain separate. Session list/remove and TUI resume are implemented. See INSTRUCTIONS.md.
 
 ## Auth contracts
 
@@ -89,6 +89,6 @@ Shared skills and SSH forwarding off. User-accepted allow-all TCP policy unchang
 
 ## Verification / next phases
 
-114 unit tests, fake native header checks, real account reply/tool proofs, production Native context and three Pi-provider regressions passed. All owned guests fresh 10 CPUs/24 GiB and automatically removed; safe reports under .run/checks, build metadata under .run/images. Unit tests use fake stores/public metadata only; live scripts spend real usage, never raw auth/debug logs.
+122 unit tests, fake native header checks, real account reply/tool proofs, production Native context and three Pi-provider regressions passed. All owned guests fresh 10 CPUs/24 GiB and automatically removed; safe reports under .run/checks, build metadata under .run/images. Unit tests use fake stores/public metadata only; live scripts spend real usage, never raw auth/debug logs.
 
 Three-tier base additions and document/data/OCR/media work are now implemented/verified (Phase7B); no LibreOffice. Image refresh is explicit: pisbl's third step builds/tests a NEW apt-upgraded image, keeps old caches and never updates the host/runtime/kernel or re-pins agents. NEXT optional work: Office rendering/recalculation, additional browser integrations/TeX/ASR extras, snapshot-pinned apt rebuilds or a truly slim raw rebuild, only as separately needed. Preserve stable image for rollback. Later: offline startup, deliberate version/digest pinning/upgrades, expiry-boundary and crash tests. Do not implement excluded semantic search or alter old aliases/global network/host installs without approval.

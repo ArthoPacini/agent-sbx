@@ -21,7 +21,7 @@ Edit defaults.json: provider chooses bare pisb's default; commandcode_model, mod
 - Public `pi-commandcode-provider@0.7.3` artifact passed registry SHA-512 integrity verification; all 22 source files matched the reviewed host package.
 - Image contains only provider index/src/package metadata/license, not credentials, host Pi configuration, development auth helpers, npm scripts or duplicate Pi runtimes.
 - Built/imported `docker.io/local/agent-sbx-pi-commandcode:dev`, based on unchanged tools parent c96a7521d53c.
-- All 114 current unit tests pass. Pi 1.4.0 extension loading/public model discovery passed (95 models, including DeepSeek V4 Flash).
+- All 122 current unit tests pass. Pi 1.4.0 extension loading/public model discovery passed (95 models, including DeepSeek V4 Flash).
 - The user privately registered the GOAT key through sbx custom-secret storage; the assistant never read it.
 - Two REAL authenticated Pi CLI tests passed in separate disposable 10-CPU/24-GiB guests:
   1. Reply exactly `GOAT sandbox OK`, no tools.
