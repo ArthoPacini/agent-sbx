@@ -38,6 +38,7 @@ Launcher options (consumed here, NOT forwarded as sbx model features):
   --image-version ID              verified cached OS-refresh build (pisbl picker); default pinned
   --sessions persistent|off       project-local agent sessions across guest removal (default persistent)
   --profile NAME                  append a project instruction profile from the profiles folder
+  auth [status]                   provider status/setup TUI
   sessions list|rm|latest         manage saved project sessions
   --cpus N --memory SIZE           resource overrides (see defaults.json; shipped 10 / 24g)
   --help                          this help; no sandbox started

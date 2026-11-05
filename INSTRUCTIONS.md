@@ -53,7 +53,7 @@ The detailed `agents/reference/` files and separate browser fragment were remove
 
 ## Verification
 
-122 unit tests pass. They check:
+125 unit tests pass. They check:
 
 - Pi and Claude receive identical content for each tier
 - no provider/agent names appear

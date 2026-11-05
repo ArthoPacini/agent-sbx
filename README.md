@@ -56,6 +56,11 @@ export PATH="$HOME/.local/bin:$PATH"
 
 Then authenticate the providers you use. Credentials stay in the host secret store; no real key enters a guest.
 
+```sh
+pisb auth            # interactive provider status and setup
+pisb auth status     # configured or missing
+```
+
 | Provider | Host setup |
 | --- | --- |
 | CommandCode GOAT | `sbx secret set-custom --host api.commandcode.ai --env COMMAND_CODE_API_KEY` |
@@ -63,7 +68,7 @@ Then authenticate the providers you use. Credentials stay in the host secret sto
 | OpenAI Codex legacy subscription | `bin/pisb-register-codex` |
 | Claude subscription | `bin/pisb-claude-setup` |
 
-Run provider setup only on the host, in your own terminal. Run `pisb auth` for a quick guide or read [AUTH.md](AUTH.md). Never run `/login` inside a sandbox.
+Run provider setup only on the host, in your own terminal. Read [AUTH.md](AUTH.md) for details. Never run `/login` inside a sandbox.
 
 ## Use
 

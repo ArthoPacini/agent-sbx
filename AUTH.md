@@ -13,7 +13,15 @@ All setup below runs **on the host**, in your own terminal. Never paste a secret
 
 Run from the clone directory. After installation, the same helpers are under `~/.local/share/pisb/current/bin/`.
 
-The commands above prompt for hidden input where needed. They never require a secret in a flag or environment variable. `pisb auth` prints this guide.
+The commands above prompt for hidden input where needed. They never require a secret in a flag or environment variable.
+
+```sh
+pisb auth            # interactive status/setup
+pisb auth status     # names-only status
+pisb auth --full     # this guide
+```
+
+`pisbl auth` opens the same interactive menu.
 
 ## CommandCode GOAT
 

@@ -8,6 +8,7 @@ Implemented in this phase:
 - `lib/pisb_paths.py`: source checkouts stay legacy-compatible; installed snapshots use XDG config/data/state/cache. Personal defaults/profiles are never overwritten.
 - `--adopt-existing`: allowlisted public defaults + public placeholder IDs/readiness/history only; refuses symlink escapes, never reads native auth, unknown files or image tarballs.
 - `bin/pisb-doctor` and `pisbl doctor`: offline path/prerequisite/support metadata. No real credentials inspected or login commands run.
+- `pisb auth` / `pisbl auth`: provider status/setup TUI. It reads only `sbx secret ls --quiet` names and runs host-only setup commands; it never reads or displays secret values.
 - `--purge` removes installer code/config/state/cache and owned shims; `--purge-secrets`/`--purge-images` are separate exact-name/tag opt-ins. Purge preserves source, project sessions, unlisted secrets/images and standalone sandboxes.
 - Persistent sessions are project-local `.pisb/sessions/{pi,claude}`, self-ignored via `.pisb/.gitignore`. Real cross-guest resume passed for Pi and Claude without mounting host agent config. Host `sbx --mount` was rejected by v2 kits (`host-mount@1` requires v3), so project-local is the safe current design; a v3 migration can add XDG host mounts later.
 - `.gitignore`: excludes .run, caches, personal defaults, NOTES and generated check outputs.
