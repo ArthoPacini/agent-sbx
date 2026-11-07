@@ -54,12 +54,17 @@ def main():
             folder = Path(temporary)
             for source in ('paseo-entry.py', 'codex-bootstrap.mjs'):
                 (folder / source).write_bytes((ROOT / 'guest' / source).read_bytes())
+            spec=runpy.run_path(str(ROOT/'bin/pisb-prepare-kit'))['render_spec'](ROOT,'pi-commandcode',interface='paseo')
+            settings=next(row['content'] for row in spec['setup']['files'] if row['path']=='/home/agent/.pi/agent/settings.json')
+            (folder/'pi-settings.json').write_text(settings)
             # This is deliberately a public test fixture, never a user password.
             (folder / 'start.py').write_text('''import os, sys
 from pathlib import Path
 root=Path.home()/'.local/share/pisb'
 root.mkdir(parents=True,exist_ok=True)
 (root/'codex-bootstrap.mjs').write_bytes(Path('/tmp/codex-bootstrap.mjs').read_bytes())
+agent=Path.home()/'.pi/agent';agent.mkdir(parents=True,exist_ok=True)
+(agent/'settings.json').write_bytes(Path('/tmp/pi-settings.json').read_bytes());(agent/'settings.json').chmod(0o600)
 env={**os.environ,'PI_OFFLINE':'1','COMMAND_CODE_API_KEY':'PISB_PUBLIC_TEST_ONLY_PROVIDER_PLACEHOLDER'}
 os.execve(sys.executable,[sys.executable,'/tmp/paseo-entry.py','--model','commandcode/deepseek/deepseek-v4-flash','--thinking','off'],env)
 ''')

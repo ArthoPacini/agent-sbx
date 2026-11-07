@@ -61,6 +61,18 @@ pisb auth            # interactive provider status and setup
 pisb auth status     # configured or missing
 ```
 
+### Pi plugins
+
+CommandCode is bundled and enabled by default in every tier. Other Pi packages
+are managed with Pi's own project-local commands:
+
+```sh
+pi install --local --approve npm:@scope/pi-package@1.2.3
+pi remove --local --approve npm:@scope/pi-package
+```
+
+There is no host-side add-on toggle list yet. See [PLUGINS.md](PLUGINS.md).
+
 | Provider | Host setup |
 | --- | --- |
 | CommandCode GOAT | `sbx secret set-custom --host api.commandcode.ai --env COMMAND_CODE_API_KEY` |
@@ -221,6 +233,7 @@ Purge preserves the source checkout, project `.pisb` sessions, unlisted secrets/
 - [AUTH.md](AUTH.md) — provider login, credential checks, removal
 - [PASEO.md](PASEO.md) — bundled Paseo, optional direct-local interface, tested limits
 - [IMAGES.md](IMAGES.md) — live image availability and explicit cache recovery
+- [PLUGINS.md](PLUGINS.md) — bundled CommandCode, adding/removing Pi packages
 - [UNINSTALL.md](UNINSTALL.md) — removal and manual cleanup
 - [INSTRUCTIONS.md](INSTRUCTIONS.md) — prompt files, sizes, profiles
 - [layers/README.md](layers/README.md) — image recipes, tools, locks, tests

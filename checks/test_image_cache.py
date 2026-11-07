@@ -140,6 +140,13 @@ class ImageCacheTests(unittest.TestCase):
             self.assertNotIn(raw, result['imports'])
             self.assertEqual(len(result['imports']), 2)
 
+    def test_local_import_permission_cannot_escalate_to_a_build_if_docker_image_disappears(self):
+        replacements = {'inventory': lambda: [], 'docker_exists': lambda image: False}
+        with patch.dict(CACHE['provision'].__globals__, replacements), \
+             patch('subprocess.run', side_effect=AssertionError('No unapproved download/build')):
+            with self.assertRaisesRegex(RuntimeError, 'no download started'):
+                CACHE['provision'](ROOT, 'base', allow_build=False)
+
     def test_common_packaging_builds_three_new_tags_without_replacing_foundations(self):
         temporary, root, _ = self.fixture()
         execute = Mock()

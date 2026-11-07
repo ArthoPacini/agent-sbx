@@ -31,8 +31,9 @@ def config(wrapper, web_ui=True):
 
 def wrapper_text(arguments, trust='ignore'):
     if trust not in {'ignore', 'allow'}: raise ValueError('Invalid project-trust selection')
-    command = ['pi', '--extension', '/opt/pi-commandcode/index.ts',
-               '--approve' if trust == 'allow' else '--no-approve', *arguments]
+    # Bundled providers are declared in the guest's Pi settings, so bare Pi,
+    # Paseo catalog probes, and regular sessions all discover the same package.
+    command = ['pi', '--approve' if trust == 'allow' else '--no-approve', *arguments]
     return ('#!/bin/sh\nset -eu\n'
             'node /home/agent/.local/share/pisb/codex-bootstrap.mjs\n'
             'exec ' + shlex.join(command) + ' "$@"\n')

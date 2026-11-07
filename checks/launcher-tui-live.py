@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Drive real curses arrow/Enter/back/cancel UI in PTY. Dry-run ONLY; no guests/builds."""
+"""Drive real curses UI; dry runs or mocked recovery only. No guests/builds/imports."""
 import errno,fcntl,json,os,pty,re,runpy,select,signal,struct,sys,termios,time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent.parent
@@ -11,16 +11,23 @@ def drive(mode):
         os.environ['TERM']='xterm-256color'
         launcher=runpy.run_path(str(ROOT/'bin/pisbl'))
         original=launcher['CACHE']['menu']
-        empty=mode in ('empty-terminal','empty-paseo','recovery-decline')
+        empty=mode in ('empty-terminal','empty-paseo','recovery-decline','recovery-import')
         def fixture_menu(root,tier,interface):
             image=launcher['IMAGES']['resolve'](root,tier)['image']
             repo,tag=image.rsplit(':',1)
             rows=[] if empty else [{'repository':repo,'tag':tag}]
-            return original(root,tier,interface,rows=rows,docker_check=lambda image:True)
+            return original(root,tier,interface,rows=rows,docker_check=lambda image:mode!='recovery-decline')
         launcher['CACHE']['menu']=fixture_menu
-        launcher['CACHE']['provision']=lambda *args: (_ for _ in ()).throw(AssertionError('No real recovery in PTY test'))
+        def recover(*args,**kwargs):
+            assert mode=='recovery-import' and kwargs.get('allow_build') is False
+            print('TEST_ONLY_LOCAL_IMPORT',flush=True)
+        launcher['CACHE']['provision']=recover
+        if mode=='recovery-import':
+            def stop_exec(*args):
+                print('TEST_ONLY_LAUNCH_REQUEST',flush=True);os._exit(0)
+            launcher['os'].execv=stop_exec
         sys.argv=[str(ROOT/'bin/pisbl'),str(ROOT/'checks/base-audit-project')]
-        if mode!='recovery-decline':sys.argv.append('--dry-run')
+        if mode not in ('recovery-decline','recovery-import'):sys.argv.append('--dry-run')
         code=launcher['main']();sys.stdout.flush();sys.stderr.flush();os._exit(code)
     fcntl.ioctl(fd,termios.TIOCSWINSZ,struct.pack('HHHH',35,125,0,0))
     output=bytearray();step=0;deadline=time.monotonic()+45;finished=False
@@ -36,7 +43,7 @@ def drive(mode):
                 output.extend(chunk)
             text=output.decode(errors='replace')
             if step==0 and 'Tool tier' in text:
-                keys=b'\x1b' if mode=='cancel' else (b'\x1bOB\r' if mode=='cached' else (b'\r' if mode.startswith('empty-') or mode=='recovery-decline' else b'\x1bOA\r'))
+                keys=b'\x1b' if mode=='cancel' else (b'\x1bOB\r' if mode=='cached' else (b'\r' if mode.startswith('empty-') or mode.startswith('recovery-') else b'\x1bOA\r'))
                 os.write(fd,keys);step=1
             elif step==1 and 'Agent /' in text:
                 os.write(fd,b'\x1bOB\x1bOB\x1bOB\r' if mode=='cached' else b'\r');step=2
@@ -48,7 +55,7 @@ def drive(mode):
                 os.write(fd,b'\x1bOB\r' if mode=='cached' else b'\r');step=5
             elif step==5 and '6/6: Image' in text:
                 os.write(fd,b'\x1bOB\r' if mode=='update-plan' else b'\r');step=6
-            elif step==6 and mode=='recovery-decline' and 'Image NOT cached in sbx.' in text:
+            elif step==6 and mode=='recovery-decline' and 'Build and import this image?' in text:
                 os.write(fd,b'n\r');step=7
         if not finished:os.kill(pid,signal.SIGTERM);raise RuntimeError('Local dry-run TUI timed out')
         _,status=os.waitpid(pid,0)
@@ -81,6 +88,10 @@ def drive(mode):
             assert selected['resume'] is False
             assert matches[-1]['sandboxStarted'] is False
         elif mode=='recovery-decline':assert 'Cancelled; no import/build/launch.' in text
+        elif mode=='recovery-import':
+            assert 'TEST_ONLY_LOCAL_IMPORT' in text and 'TEST_ONLY_LAUNCH_REQUEST' in text
+            assert 'Importing the selected BASE image' in text
+            assert 'import-or-build' not in text and '[y/N]' not in text
         else:assert 'Plan only: no build/network/launch.' in text and '"kernelUpdated": false' in text
         print(json.dumps({'mode':mode,'result':'PASS','actualArrowEnterKeys':mode!='cancel','cancelKey':mode=='cancel',
                           'realBuildOrGuestStarted':False}))
@@ -88,4 +99,4 @@ def drive(mode):
 
 
 if __name__=='__main__':
-    for mode in ('cached','update-plan','cancel','paseo-plan','empty-terminal','empty-paseo','recovery-decline'):drive(mode)
+    for mode in ('cached','update-plan','cancel','paseo-plan','empty-terminal','empty-paseo','recovery-decline','recovery-import'):drive(mode)

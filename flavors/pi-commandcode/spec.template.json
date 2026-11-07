@@ -6,7 +6,7 @@
   "description": "Common Pi/tools/CommandCode runtime; provider selection and host-only credentials are independent",
   "sandbox": {
     "image": "docker.io/local/agent-sbx-base:tools-v3",
-    "entrypoint": ["bash", "-c", "node /home/agent/.local/share/pisb/codex-bootstrap.mjs && exec pi --extension /opt/pi-commandcode/index.ts \"$@\"", "pisb-base"]
+    "entrypoint": ["bash", "-c", "node /home/agent/.local/share/pisb/codex-bootstrap.mjs && exec pi \"$@\"", "pisb-base"]
   },
   "agentInstructions": {
     "filename": "AGENTS.md"
@@ -45,7 +45,7 @@
     "files": [
       {
         "path": "/home/agent/.pi/agent/settings.json",
-        "content": "{\"transport\":\"sse\"}\n",
+        "content": "{\"transport\":\"sse\",\"packages\":[\"/opt/pi-commandcode\"]}\n",
         "mode": "0600"
       }
     ],

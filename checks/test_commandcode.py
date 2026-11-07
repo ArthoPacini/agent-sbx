@@ -41,17 +41,25 @@ class CommandCodeTests(unittest.TestCase):
                 self.assertFalse(Path(member.name).is_absolute())
                 self.assertFalse(member.issym() or member.islnk())
 
-    def test_kit_loads_only_explicit_commandcode_extension(self):
+    def test_kit_declares_commandcode_as_default_guest_package(self):
         spec = RENDERER['render_spec'](ROOT, 'pi-commandcode')
         entrypoint=spec['sandbox']['entrypoint']
         self.assertEqual(entrypoint[:2],['bash','-c'])
-        self.assertIn('codex-bootstrap.mjs && exec pi --extension /opt/pi-commandcode/index.ts',entrypoint[2])
+        self.assertIn('codex-bootstrap.mjs && exec pi',entrypoint[2])
+        self.assertNotIn('--extension',entrypoint[2])
         self.assertNotIn('--api-key',entrypoint[2])
         self.assertEqual(spec['sandbox']['image'], 'docker.io/local/agent-sbx-base:tools-v3')
         self.assertNotIn('resources', spec['sandbox'])
         self.assertNotIn('environment', spec)
         self.assertNotIn('volumes', spec)
         files=spec['setup']['files']
+        settings=json.loads(next(f['content'] for f in files if f['path'].endswith('/settings.json')))
+        self.assertEqual(settings, {'transport':'sse','packages':['/opt/pi-commandcode']})
+        for tier in ('raw','base','full'):
+            for interface in ('terminal','paseo'):
+                other=RENDERER['render_spec'](ROOT,'pi-commandcode',tier,interface=interface)
+                declared=json.loads(next(f['content'] for f in other['setup']['files'] if f['path'].endswith('/settings.json')))
+                self.assertEqual(declared['packages'], ['/opt/pi-commandcode'])
         executable_files=[f for f in files if '/pisb/reference/' not in f['path']]
         self.assertEqual({f['path'] for f in executable_files},{'/home/agent/.pi/agent/settings.json',
             '/home/agent/.local/share/pisb/codex-bootstrap.mjs'})

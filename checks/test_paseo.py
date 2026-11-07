@@ -95,7 +95,7 @@ class PaseoTests(unittest.TestCase):
     def test_wrapper_preserves_guarded_startup_and_shell_quoting(self):
         text = GUEST['wrapper_text'](['--model', 'commandcode/test;echo BAD', '--thinking', 'off'])
         self.assertIn('codex-bootstrap.mjs', text)
-        self.assertIn('/opt/pi-commandcode/index.ts', text)
+        self.assertNotIn('--extension', text)  # default package declaration handles every Pi entrypoint
         self.assertIn('--no-approve', text)
         self.assertIn("'commandcode/test;echo BAD'", text)
         self.assertTrue(text.endswith(' "$@"\n'))

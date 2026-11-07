@@ -60,7 +60,8 @@ def menu(root, tier, interface='terminal', rows=None, docker_check=None):
     in_docker = docker_check(pinned['image'])
     label = 'Pinned — cached in sbx' if in_sbx else ('Pinned — NOT cached; import from Docker' if in_docker
                                                   else 'Pinned — NOT cached; build + import')
-    result = [{**pinned, 'action': 'launch' if in_sbx else 'provision', 'status': 'cached' if in_sbx else 'missing', 'label': label}]
+    result = [{**pinned, 'action': 'launch' if in_sbx else 'provision', 'status': 'cached' if in_sbx else 'missing',
+               'recovery': None if in_sbx else ('import' if in_docker else 'build'), 'label': label}]
     for row in declared[1:]:
         if not contains(row['image'], rows): continue
         if interface == 'paseo' and not supports_paseo(row): continue
@@ -116,12 +117,14 @@ def import_images(root, images, dry=False):
     return images
 
 
-def provision(root, tier, version='pinned', interface='terminal'):
+def provision(root, tier, version='pinned', interface='terminal', allow_build=True):
     row = IMAGES['resolve'](root, tier, version)
     if interface == 'paseo' and not supports_paseo(row):
         raise RuntimeError('Legacy image has no Paseo; choose the current pinned tier instead')
     if not contains(row['image'], inventory()):
         if docker_exists(row['image']): import_images(root, [row['image']])
+        elif not allow_build:
+            raise RuntimeError('The selected Docker image disappeared. Return to the picker to approve a build; no download started.')
         elif version == 'pinned':
             subprocess.run([*recovery_command(root, tier), '--yes'], check=True)
         else:

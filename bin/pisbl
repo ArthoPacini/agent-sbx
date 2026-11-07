@@ -125,7 +125,7 @@ def choose(screen,root,workspace,defaults):
             instruction=instruction_profiles[instruction_index][0]
             return {'tier':tier,'profile':AGENTS[agent_index][0],'session':session_choice[0],
                     'resume':session_choice[1],'instruction_profile':instruction,'image_version':chosen['id'],
-                    'interface':interface,'image_action':chosen['action']}
+                    'interface':interface,'image_action':chosen['action'],'image_recovery':chosen.get('recovery')}
 
 
 def main():
@@ -181,13 +181,19 @@ def main():
         if selected.get('instruction_profile','none')!='none':PROFILES['read'](ROOT,selected['instruction_profile'])
         if selected.get('image_action')=='provision':
             image=IMAGES['resolve'](ROOT,selected['tier'],selected['image_version'])['image']
-            print(json.dumps({'action':'import-or-build','image':image,'selection':selected,
-                              'sandboxStarted':False,'updated':False},indent=2))
             if args.dry_run:
+                print(json.dumps({'action':'import-or-build','image':image,'selection':selected,
+                                  'sandboxStarted':False,'updated':False},indent=2))
                 print('Plan only: no import/build/launch.');return 0
-            if input('Image NOT cached in sbx. Import from Docker, or build/download (possibly GB) if absent there? [y/N] ').strip().lower()!='y':
-                print('Cancelled; no import/build/launch.');return 0
-            CACHE['provision'](ROOT,selected['tier'],selected['image_version'],selected.get('interface','terminal'))
+            local_import=selected.get('image_recovery')=='import'
+            if local_import:
+                print('Importing the selected '+selected['tier'].upper()+' image from Docker into sbx (no downloads).',flush=True)
+            else:
+                print('The selected '+selected['tier'].upper()+' image needs a build; this may download GB.',flush=True)
+                if input('Build and import this image? [y/N] ').strip().lower()!='y':
+                    print('Cancelled; no import/build/launch.');return 0
+            CACHE['provision'](ROOT,selected['tier'],selected['image_version'],selected.get('interface','terminal'),
+                               allow_build=not local_import)
             selected['image_action']='launch'
         if selected['image_version']=='update':
             updater=runpy.run_path(str(ROOT/'bin/pisb-update-image'))
