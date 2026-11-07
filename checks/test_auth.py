@@ -34,8 +34,38 @@ class AuthTests(unittest.TestCase):
             rendered=' '.join(row['setup'])
             self.assertNotIn('--value',rendered)
             self.assertNotIn('--token',rendered)
+            self.assertNotIn('--value-stdin',rendered)
             self.assertNotIn('sk-ant-',rendered)
             self.assertNotIn('COMMAND_CODE_API_KEY=',rendered)
+
+    def test_commandcode_reuses_existing_placeholder_to_update_in_place(self):
+        data={'services':set(),'custom':{'COMMAND_CODE_API_KEY':'sbx-cs-EXISTING123'}}
+        command=AUTH['commandcode_command'](data)
+        self.assertEqual(command[-2:],['--placeholder','sbx-cs-EXISTING123'])
+        fresh=AUTH['commandcode_command']({'services':set(),'custom':{}})
+        self.assertNotIn('--placeholder',fresh)
+        for bad in ('', 'not-a-placeholder', 'sbx-cs-', '--host other.example.com'):
+            self.assertIsNone(AUTH['commandcode_placeholder']({'services':set(),'custom':{'COMMAND_CODE_API_KEY':bad}}))
+
+    def test_status_prefers_live_placeholder_over_stale_registry(self):
+        data={'services':{'openrouter'},'custom':{'COMMAND_CODE_API_KEY':'sbx-cs-LIVE456'}}
+        rows=AUTH['providers'](ROOT,data=data)
+        commandcode=next(r for r in rows if r['id']=='commandcode')
+        self.assertEqual(commandcode['status'],'configured')
+        self.assertIn('sbx-cs-LIVE456',commandcode['setup'])
+        # Live name wins, so a stale saved name cannot cause a false "missing".
+        self.assertNotIn('sbx-cs-STALE',commandcode['setup'])
+
+    def test_registry_sync_writes_only_public_names(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary);(root/'.run/auth').mkdir(parents=True)
+            data={'services':set(),'custom':{'COMMAND_CODE_API_KEY':'sbx-cs-LIVE456'}}
+            self.assertTrue(AUTH['sync_registry'](root,data))
+            saved=json.loads((root/'.run/auth/custom-placeholders.json').read_text())
+            self.assertEqual(set(saved['commandcode']),{'host','env','placeholderName'})
+            self.assertEqual(saved['commandcode']['placeholderName'],'sbx-cs-LIVE456')
+            self.assertFalse(AUTH['sync_registry'](root,data))
 
     def test_auth_status_cli_is_safe_and_readable(self):
         result=subprocess.run([sys.executable,str(ROOT/'bin/pisb-auth'),'status'],capture_output=True,text=True,timeout=20)

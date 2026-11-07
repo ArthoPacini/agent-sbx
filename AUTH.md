@@ -31,6 +31,23 @@ sbx secret set-custom --host api.commandcode.ai --env COMMAND_CODE_API_KEY
 
 Paste the key at the hidden prompt. sbx stores the real value on the host and gives new guests only a generated placeholder. The proxy replaces the placeholder only in headers sent to `api.commandcode.ai`.
 
+**Re-running setup updates the existing secret in place.** `sbx secret set-custom`
+generates a new random placeholder on every run and refuses a second secret with
+the same env var, so the picker reuses the live placeholder automatically. Older
+`pisb` versions did not, and failed with:
+
+```text
+error: custom secret env "COMMAND_CODE_API_KEY" already exists in scope "_" with placeholder "sbx-cs-..."
+```
+
+If you still see that, remove the exact old placeholder first, then re-run
+`pisb auth`:
+
+```sh
+sbx secret ls --json    # find the COMMAND_CODE_API_KEY placeholder
+sbx secret rm --placeholder sbx-cs-...
+```
+
 Test:
 
 ```sh
