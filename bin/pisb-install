@@ -30,7 +30,7 @@ MARKER='# managed by pisb installer v1'
 PUBLIC_AUTH={'codex-placeholder-id.json','claude-placeholder-id.json',
              'chatgpt-verified.json','claude-verified.json','custom-placeholders.json'}
 DIRS=('bin','lib','agents','guest','layers','flavors','profiles','config')
-DOCS=('README.md','PRODUCT.md','INSTRUCTIONS.md','ARCHITECTURE.md','CLAUDE_CODE.md','CODEX_ACCOUNT.md','COMMANDCODE.md','UNINSTALL.md','LICENSE','AUTH.md')
+DOCS=('README.md','PRODUCT.md','INSTRUCTIONS.md','ARCHITECTURE.md','CLAUDE_CODE.md','CODEX_ACCOUNT.md','COMMANDCODE.md','UNINSTALL.md','LICENSE','AUTH.md','PASEO.md')
 HEALTH_FILES=('checks/full-format-smoke.py','checks/browser-smoke.py')
 
 

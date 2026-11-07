@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 IMAGES = runpy.run_path(str(ROOT / 'lib/pisb_images.py'))
 PATHS = runpy.run_path(str(ROOT / 'lib/pisb_paths.py'))
 PROFILES = runpy.run_path(str(ROOT / 'lib/pisb_profiles.py'))
+PASEO = runpy.run_path(str(ROOT / 'lib/pisb_paseo.py'))
 
 
 def canonical_toolset(toolset):
@@ -21,11 +22,15 @@ def canonical_toolset(toolset):
     return toolset
 
 
-def render_spec(root: Path, flavor: str, toolset: str = 'base', image_version: str = 'pinned', profile_name: str = 'none') -> dict:
+def render_spec(root: Path, flavor: str, toolset: str = 'base', image_version: str = 'pinned', profile_name: str = 'none', interface: str = 'terminal') -> dict:
     """Read only this project's reviewed descriptor and instruction fragments."""
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", flavor):
         raise ValueError("flavour must contain lowercase letters/digits separated by hyphens")
     toolset = canonical_toolset(toolset)
+    if interface not in {'terminal', 'paseo'}:
+        raise ValueError('interface must be terminal or paseo')
+    if interface == 'paseo' and flavor != 'pi-commandcode':
+        raise ValueError('Paseo currently supports the guarded Pi profile only')
     directory = root / "flavors" / flavor
     spec = json.loads((directory / "spec.template.json").read_text(encoding="utf-8"))
     if spec.get("schemaVersion") != "2" or spec.get("kind") != "sandbox":
@@ -68,14 +73,24 @@ def render_spec(root: Path, flavor: str, toolset: str = 'base', image_version: s
             'content': (root / 'guest/claude-entry.mjs').read_text(encoding='utf-8'),
             'mode': '0600',
         })
+    if interface == 'paseo':
+        spec['sandbox']['image'] = PASEO['image'](root, spec['sandbox']['image'])
+        spec['name'] += '-paseo'
+        spec['sandbox']['entrypoint'] = ['python3', '/home/agent/.local/share/pisb/paseo-entry.py']
+        spec['setup']['files'].append({
+            'path': '/home/agent/.local/share/pisb/paseo-entry.py',
+            'content': (root / 'guest/paseo-entry.py').read_text(encoding='utf-8'),
+            'mode': '0600',
+        })
     return spec
 
 
-def prepare(root: Path, flavor: str, toolset: str = 'base', image_version: str = 'pinned', profile_name: str = 'none') -> Path:
+def prepare(root: Path, flavor: str, toolset: str = 'base', image_version: str = 'pinned', profile_name: str = 'none', interface: str = 'terminal') -> Path:
     toolset = canonical_toolset(toolset)
-    spec = render_spec(root, flavor, toolset, image_version, profile_name)
+    spec = render_spec(root, flavor, toolset, image_version, profile_name, interface)
     kit_name = IMAGES['kit_name'](flavor,toolset,image_version)
     if profile_name != 'none':kit_name += '-p-' + profile_name
+    if interface == 'paseo':kit_name += '-paseo'
     output = PATHS['paths'](root).kits / kit_name / 'spec.yaml'
     output.parent.mkdir(parents=True, exist_ok=True)
     # JSON is a YAML subset accepted by sbx. No host YAML package is required.
@@ -89,9 +104,10 @@ def main() -> int:
     parser.add_argument('--tools', default='base', choices=['raw', 'base', 'full', 'docs', 'ocr'])
     parser.add_argument('--image-version',default='pinned')
     parser.add_argument('--profile',default='none')
+    parser.add_argument('--interface',default='terminal',choices=['terminal','paseo'])
     args = parser.parse_args()
     try:
-        kit = prepare(ROOT, args.flavor, args.tools, args.image_version, args.profile)
+        kit = prepare(ROOT, args.flavor, args.tools, args.image_version, args.profile, args.interface)
     except (OSError, ValueError) as error:
         parser.exit(1, f"pisb-prepare-kit: {error}\n")
     print(kit)

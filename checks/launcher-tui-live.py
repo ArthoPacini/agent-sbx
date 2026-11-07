@@ -27,18 +27,20 @@ def drive(mode):
                 os.write(fd,b'\x1b' if mode=='cancel' else (b'\x1bOB\r' if mode=='cached' else b'\x1bOA\r'));step=1
             elif step==1 and 'Agent /' in text:
                 os.write(fd,b'\x1bOB\x1bOB\x1bOB\r' if mode=='cached' else b'\r');step=2
-            elif step==2 and '3/5: Session' in text:
-                os.write(fd,b'\r');step=3
-            elif step==3 and 'Instruction profile' in text:
-                os.write(fd,b'\x1bOB\r' if mode=='cached' else b'\r');step=4
-            elif step==4 and 'Cached image' in text:
-                os.write(fd,b'\r' if mode=='cached' else b'\x1bOB\r');step=5
+            elif step==2 and '3/6: Interface' in text:
+                os.write(fd,b'\x1bOB\r' if mode=='paseo-plan' else b'\r');step=3
+            elif step==3 and '4/6: Session' in text:
+                os.write(fd,b'\r');step=4
+            elif step==4 and 'Instruction profile' in text:
+                os.write(fd,b'\x1bOB\r' if mode=='cached' else b'\r');step=5
+            elif step==5 and 'Cached image' in text:
+                os.write(fd,b'\r' if mode in ('cached','paseo-plan') else b'\x1bOB\r');step=6
         if not finished:os.kill(pid,signal.SIGTERM);raise RuntimeError('Local dry-run TUI timed out')
         _,status=os.waitpid(pid,0)
         assert os.waitstatus_to_exitcode(status)==0
         text=re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]','',output.decode(errors='replace'))
         if mode=='cancel':assert 'Cancelled; no sandbox/build started.' in text
-        elif mode=='cached':
+        elif mode in ('cached','paseo-plan'):
             matches=[]
             for index,ch in enumerate(text):
                 if ch!='{':continue
@@ -47,9 +49,15 @@ def drive(mode):
                 if isinstance(data,dict) and 'selection' in data:matches.append(data)
             assert matches
             selected=matches[-1]['selection']
-            assert selected['tier']=='full' and selected['profile']=='claude'
+            if mode=='cached':
+                assert selected['tier']=='full' and selected['profile']=='claude'
+                assert selected['instruction_profile']=='coding' and selected['interface']=='terminal'
+            else:
+                assert selected['tier']=='raw' and selected['profile']=='commandcode'
+                assert selected['interface']=='paseo'
+                assert '--interface' in matches[-1]['command']
             assert selected['image_version']=='pinned' and selected['session']=='persistent'
-            assert selected['instruction_profile']=='coding' and selected['resume'] is False
+            assert selected['resume'] is False
             assert matches[-1]['sandboxStarted'] is False
         else:assert 'Plan only: no build/network/launch.' in text and '"kernelUpdated": false' in text
         print(json.dumps({'mode':mode,'result':'PASS','actualArrowEnterKeys':mode!='cancel','cancelKey':mode=='cancel',
@@ -58,4 +66,4 @@ def drive(mode):
 
 
 if __name__=='__main__':
-    for mode in ('cached','update-plan','cancel'):drive(mode)
+    for mode in ('cached','update-plan','cancel','paseo-plan'):drive(mode)

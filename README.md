@@ -102,6 +102,27 @@ pisb --agent claude -- -c
 
 Each launch gets a fresh UUID name and is removed on exit. The project is mounted at its original path. Only project files and saved sessions persist.
 
+## Optional Paseo interface (experimental)
+
+Paseo runs **inside the guest**, with relay off and a password-protected port bound
+only to your Mac's `127.0.0.1`:
+
+```sh
+pisb-build --target paseo --tier base --dry-run
+pisb-build --target paseo --tier base --yes
+pisbl                         # choose Interface → Paseo
+# or: pisb --interface paseo
+```
+
+Selecting Paseo opens terminal questions for the host port, browser UI, and
+project `.pi` trust, then an official hidden guest password prompt. Normal
+terminal mode remains the default. No host npm install is required.
+
+**Pi only initially.** Docker UI/auth/RPC proofs pass; actual sbx import/publishing
+is pending private host `sbx login` on the current 0.51.0 installation. Upstream
+npm dependency advisories remain. See [PASEO.md](PASEO.md) for the tested scope,
+explicit CLI options, lifecycle/session limits, and security details.
+
 ## Sessions
 
 Sessions are stored in the project:
@@ -123,7 +144,7 @@ pisb sessions list
 pisb sessions rm <id> --yes
 ```
 
-`pisbl` offers new, resume-last, manage-sessions, instruction profile, and image choices. Session transcripts may contain sensitive prompts and tool output. Treat them as private.
+`pisbl` selects tier, agent/provider, interface, session, instruction profile, and image. Terminal mode offers new, resume-last, and manage-sessions; Paseo starts a new server and can save Pi transcripts, but not its UI history. Session transcripts may contain sensitive prompts and tool output. Treat them as private.
 
 ## Instruction profiles
 
@@ -191,6 +212,7 @@ Purge preserves the source checkout, project `.pisb` sessions, unlisted secrets/
 ## More documentation
 
 - [AUTH.md](AUTH.md) — provider login, credential checks, removal
+- [PASEO.md](PASEO.md) — optional direct-local Paseo interface and tested limits
 - [UNINSTALL.md](UNINSTALL.md) — removal and manual cleanup
 - [INSTRUCTIONS.md](INSTRUCTIONS.md) — prompt files, sizes, profiles
 - [layers/README.md](layers/README.md) — image recipes, tools, locks, tests

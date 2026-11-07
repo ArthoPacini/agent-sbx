@@ -53,7 +53,7 @@ The detailed `agents/reference/` files and separate browser fragment were remove
 
 ## Verification
 
-125 unit tests pass. They check:
+143 unit tests pass, including optional Paseo plan/configuration tests. Prompt tests check:
 
 - Pi and Claude receive identical content for each tier
 - no provider/agent names appear
@@ -61,4 +61,4 @@ The detailed `agents/reference/` files and separate browser fragment were remove
 - no reference files are injected
 - size budgets and core safety rules
 
-All six kits validate offline. No model request is needed to test prompt composition.
+All six terminal kits plus three optional Paseo tier variants validate offline. Paseo uses the same environment/profile text. No model request is needed to test prompt composition.

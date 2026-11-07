@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 IMAGES = runpy.run_path(str(ROOT / 'lib/pisb_images.py'))
 PATHS = runpy.run_path(str(ROOT / 'lib/pisb_paths.py'))
 PROFILES = runpy.run_path(str(ROOT / 'lib/pisb_profiles.py'))
+PASEO = runpy.run_path(str(ROOT / 'lib/pisb_paseo.py'))
 THINKING_LEVELS = {"off", "minimal", "low", "medium", "high", "xhigh", "max"}
 PROVIDER_FIELDS = {"commandcode": "commandcode_model", "openrouter": "model", "chatgpt": "chatgpt_model"}
 PROVIDER_PREFIXES = {"commandcode": "commandcode", "openrouter": "openrouter", "chatgpt": "openai-codex"}
@@ -32,6 +33,12 @@ Launcher options (consumed here, NOT forwarded as sbx model features):
   --provider commandcode|openrouter|chatgpt
                                    chatgpt uses verified legacy OAuth inside Pi; codex is an alias
   --tools raw|base|full            docs/ocr are aliases for full; all three tiers are cached
+  --interface terminal|paseo       default terminal; Paseo is optional, Pi-only, direct-local
+  --paseo-port auto|PORT           host loopback port (1024..65535); default auto
+  --paseo-web-ui on|off            serve bundled browser UI (default on)
+  --paseo-project-trust ignore|allow
+                                   project .pi code in Paseo (default ignore)
+                                   selecting Paseo without these flags prompts for settings
   --model MODEL                   Pi provider/model or Claude native alias/full ID
   --thinking LEVEL                Pi-only thinking override
   --effort LEVEL                  Claude-only effort override
@@ -101,6 +108,7 @@ def runtime_kit(selection):
     base = 'claude' if selection['agent'] == 'claude' else RUNTIME_KIT
     name=IMAGES['kit_name'](base,selection['toolset'],selection.get('image_version','pinned'))
     if selection.get('profile','none') != 'none':name += '-p-' + selection['profile']
+    if selection.get('interface','terminal') == 'paseo':name += '-paseo'
     return name
 
 
@@ -119,7 +127,7 @@ def parse_selection(flavor: str, arguments: list[str], defaults: dict) -> dict:
     while index < len(before):
         argument = before[index]
         option, equals, value = argument.partition("=")
-        if option in {"--agent", "--provider", "--tools", "--model", "--thinking", "--effort", "--image-version", "--sessions", "--profile"}:
+        if option in {"--agent", "--provider", "--tools", "--model", "--thinking", "--effort", "--image-version", "--sessions", "--profile", "--interface", "--paseo-port", "--paseo-web-ui", "--paseo-project-trust"}:
             if not equals:
                 index += 1
                 if index >= len(before) or before[index].startswith("-"):
@@ -144,6 +152,16 @@ def parse_selection(flavor: str, arguments: list[str], defaults: dict) -> dict:
         index += 1
     selection['profile'] = overrides.get('--profile','none')
     if selection['profile'] != 'none':PROFILES['read'](ROOT,selection['profile'])
+    selection['interface'] = overrides.get('--interface', 'terminal')
+    if selection['interface'] not in {'terminal', 'paseo'}:
+        raise ValueError('interface must be terminal or paseo')
+    selection['paseo'] = PASEO['options'](overrides.get('--paseo-port', 'auto'),
+        overrides.get('--paseo-web-ui', 'on'), overrides.get('--paseo-project-trust', 'ignore'))
+    selection['paseo_explicit'] = any(key.startswith('--paseo-') for key in overrides)
+    if selection['interface'] == 'terminal' and selection['paseo_explicit']:
+        raise ValueError('Paseo options require --interface paseo')
+    if selection['interface'] == 'paseo' and pi_args:
+        raise ValueError('Paseo manages native Pi arguments/sessions; use launcher --model/--thinking and select sessions in Paseo')
     selection['sessions'] = overrides.get('--sessions','persistent')
     if selection['sessions'] not in {'persistent','off'}:
         raise ValueError('sessions must be persistent or off')
@@ -165,6 +183,8 @@ def parse_selection(flavor: str, arguments: list[str], defaults: dict) -> dict:
     if len(selection["workspaces"]) > 1:
         raise ValueError("pass only ONE project workspace")
     if selection['agent'] == 'claude':
+        if selection['interface'] == 'paseo':
+            raise ValueError('Paseo currently supports Pi only; native Claude stays in the terminal interface')
         if '--provider' in overrides or '--thinking' in overrides:
             raise ValueError('Claude is a separate agent: --provider/--thinking are Pi-only; use --model/--effort')
         selection['provider'] = 'claude-subscription'
@@ -210,6 +230,10 @@ def parse_selection(flavor: str, arguments: list[str], defaults: dict) -> dict:
 def ensure_supported(selection: dict):
     if selection['toolset'] not in {'raw', 'base', 'full'}:
         raise ValueError('Unknown tool tier; no sandbox started')
+    if selection.get('interface') == 'paseo':
+        extra, _, _ = sandbox_options(selection['sandbox_args'], {'cpus': 1, 'memory': '1g'})
+        if any(item.startswith('-') for item in extra):
+            raise ValueError('Paseo owns port/env/network setup; only workspace and --cpus/--memory overrides are accepted')
 
 
 def validate_workspace(paths: list[str], cwd: Path | None = None, home: Path | None = None, temp_root: Path | None = None) -> Path:
@@ -342,6 +366,14 @@ def build_command(root: Path, flavor: str, arguments: list[str], defaults: dict,
     name = f"pisb-{flavor}-{uuid.uuid4().hex}"
     command = ["sbx", "run", "--rm", "--name", name, "--cpus", str(cpus), "--memory", memory,
                "--pull", "never", str(PATHS['paths'](root).kits / runtime_kit(selection)), *sandbox_args]
+    if selection['interface'] == 'paseo':
+        paseo = selection['paseo']
+        if paseo['port'] == 'auto':
+            raise ValueError('Resolve the automatic Paseo port before building the sbx command')
+        command.extend(['--skills', 'off', '--static-mcp', 'none',
+                        '--publish', '127.0.0.1:' + paseo['port'] + ':6767',
+                        '-e', 'PISB_PASEO_WEB_UI=' + paseo['web_ui'],
+                        '-e', 'PISB_PASEO_TRUST=' + paseo['project_trust']])
     if selection['agent'] == 'claude':
         if session:command.extend(['-e', 'PISB_CLAUDE_SESSION_DIR='+session['guest']])
         command.extend(['--', '--model', defaults['claude_model'], '--effort', defaults['claude_effort'],
@@ -353,6 +385,8 @@ def build_command(root: Path, flavor: str, arguments: list[str], defaults: dict,
         model = defaults[PROVIDER_FIELDS[selection["provider"]]]
         command.extend(["--", "--model", model, "--thinking", defaults["thinking"],
                         *selection["launcher_pi_args"], *selection["pi_args"]])
+        if selection['interface'] == 'paseo' and not session:
+            command.append('--no-session')
     return command
 
 
@@ -373,6 +407,19 @@ def main() -> int:
         ensure_supported(selection)
         workspace = validate_workspace(selection['workspaces'])
         identifier = require_claude_ready(ROOT, selection) if selection['agent'] == 'claude' else require_chatgpt_ready(ROOT, selection)
+        if selection['interface'] == 'paseo':
+            if not sys.stdin.isatty() or not sys.stdout.isatty():
+                raise ValueError('Paseo needs an interactive terminal for private password setup; use pisbl --plan to review only')
+            PASEO['require_access']()
+            public = selection['paseo'] if selection['paseo_explicit'] else PASEO['configure'](selection['paseo'])
+            public['port'] = str(PASEO['host_port'](public['port']))
+            boundary = arguments.index('--') if '--' in arguments else len(arguments)
+            arguments[boundary:boundary] = ['--paseo-port', public['port'], '--paseo-web-ui', public['web_ui'],
+                                            '--paseo-project-trust', public['project_trust']]
+            selection = parse_selection(flavor, arguments, defaults)
+            print('Experimental Paseo: see PASEO.md for tested scope and dependency advisories.\n'
+                  'Paseo direct address: http://127.0.0.1:' + public['port'] +
+                  '\nRelay OFF; password setup follows inside the guest. Keep this terminal open; Ctrl-C removes the guest.', flush=True)
         session = session_layout(ROOT, workspace, selection['agent'], selection['sessions'] == 'persistent', create=True)
         command = build_command(ROOT, flavor, arguments, defaults, session=session)
         if identifier:
@@ -380,13 +427,15 @@ def main() -> int:
             variable = 'PISB_EXPECTED_CLAUDE_ID' if selection['agent'] == 'claude' else 'PISB_EXPECTED_CODEX_ID'
             command[boundary:boundary] = ['-e', f'{variable}={identifier}']
         agent_flavor = 'claude' if selection['agent'] == 'claude' else RUNTIME_KIT
-        runpy.run_path(str(ROOT / 'bin/pisb-prepare-kit'))['prepare'](ROOT, agent_flavor, selection['toolset'], selection['image_version'], selection['profile'])
+        runpy.run_path(str(ROOT / 'bin/pisb-prepare-kit'))['prepare'](ROOT, agent_flavor, selection['toolset'], selection['image_version'], selection['profile'], selection['interface'])
         name = command[command.index('--name') + 1]
         cpus = command[command.index('--cpus') + 1]; memory = command[command.index('--memory') + 1]
         session_note = ('sessions='+session['path']) if session else 'sessions=off'
         print(f"pisb: disposable {name} ({cpus} CPUs, {memory}); agent={selection['agent']} provider={selection['provider']} tools={selection['toolset']} {session_note}; guest state is removed on exit.", file=sys.stderr, flush=True)
         os.execvp(command[0], command)
-    except (OSError, ValueError) as error:
+    except KeyboardInterrupt:
+        print('\nCancelled; no new sandbox launch requested.', file=sys.stderr); return 130
+    except (OSError, ValueError, RuntimeError, EOFError) as error:
         print(f"pisb-run: {error}", file=sys.stderr); return 1
     return 0
 

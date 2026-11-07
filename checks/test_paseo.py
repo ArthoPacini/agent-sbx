@@ -1,0 +1,196 @@
+"""Optional direct-local Paseo: public plans/config only; no auth or model calls."""
+import io
+import json
+from pathlib import Path
+import runpy
+import socket
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+ROOT = Path(__file__).resolve().parent.parent
+PASEO = runpy.run_path(str(ROOT / 'lib/pisb_paseo.py'))
+GUEST = runpy.run_path(str(ROOT / 'guest/paseo-entry.py'))
+RUNNER = runpy.run_path(str(ROOT / 'bin/pisb-run'))
+RENDERER = runpy.run_path(str(ROOT / 'bin/pisb-prepare-kit'))
+LAUNCHER = runpy.run_path(str(ROOT / 'bin/pisbl'))
+DEFAULTS = RUNNER['load_defaults'](ROOT)
+
+
+class PaseoTests(unittest.TestCase):
+    def test_public_options_are_bounded_and_closed(self):
+        self.assertEqual(PASEO['options'](), {'port': 'auto', 'web_ui': 'on', 'project_trust': 'ignore'})
+        for port in ('0', '80', '65536', '-1', '0.0.0.0:6767', '１２３４', '', None, True):
+            with self.assertRaises(ValueError): PASEO['options'](port)
+        for field in ({'web_ui': 'maybe'}, {'project_trust': 'always'}):
+            with self.assertRaises(ValueError): PASEO['options'](**field)
+
+    def test_derived_image_does_not_replace_tiers(self):
+        path = ROOT / 'layers/tiers.json'; before = path.read_bytes()
+        tiers = json.loads(before)
+        images = {PASEO['image'](ROOT, row['image']) for row in tiers.values()}
+        self.assertEqual(len(images), 3)
+        self.assertTrue(all(item.startswith('docker.io/local/agent-sbx-paseo:') for item in images))
+        self.assertEqual(path.read_bytes(), before)
+
+    def test_automatic_port_is_loopback_and_conflicts_fail_closed(self):
+        self.assertGreaterEqual(PASEO['host_port']('auto'), 1024)
+        with socket.socket() as occupied:
+            occupied.bind(('127.0.0.1', 0))
+            with self.assertRaises(OSError): PASEO['host_port'](str(occupied.getsockname()[1]))
+
+    def test_selection_consumes_paseo_flags_locally(self):
+        selected = RUNNER['parse_selection']('pi', ['--interface', 'paseo', '--paseo-port=6768',
+            '--paseo-web-ui', 'off', '--paseo-project-trust', 'allow'], DEFAULTS)
+        self.assertEqual(selected['paseo'], {'port': '6768', 'web_ui': 'off', 'project_trust': 'allow'})
+        self.assertEqual(selected['sandbox_args'], [])
+        self.assertEqual(selected['interface'], 'paseo')
+        for args in (['--paseo-port', '6767'], ['--interface', 'bad'],
+                     ['--interface', 'paseo', '--agent', 'claude'],
+                     ['--interface', 'paseo', '--', '--continue']):
+            with self.assertRaises(ValueError): RUNNER['parse_selection']('pi', args, DEFAULTS)
+
+    def test_sbx_command_is_attached_disposable_and_loopback_only(self):
+        command = RUNNER['build_command'](ROOT, 'pi', ['--interface', 'paseo', '--paseo-port', '6768'], DEFAULTS)
+        self.assertIn('--rm', command)
+        self.assertEqual(command[command.index('--publish') + 1], '127.0.0.1:6768:6767')
+        self.assertEqual(command[command.index('--skills') + 1], 'off')
+        self.assertEqual(command[command.index('--static-mcp') + 1], 'none')
+        self.assertTrue(any(item.endswith('pi-commandcode-paseo') for item in command))
+        self.assertIn('--no-session', command)
+        self.assertNotIn('--detach', command)
+        self.assertNotIn('PASEO_PASSWORD', ' '.join(command))
+        saved = RUNNER['build_command'](ROOT, 'pi', ['--interface', 'paseo', '--paseo-port', '6768'],
+                                         DEFAULTS, session={'guest': '/project/.pisb/sessions/pi'})
+        self.assertIn('PI_CODING_AGENT_SESSION_DIR=/project/.pisb/sessions/pi', saved)
+        self.assertNotIn('--no-session', saved)
+
+    def test_paseo_rejects_sbx_setup_overrides(self):
+        for override in (['--publish', '0.0.0.0:6767:6767'], ['-e', 'PASEO_RELAY_ENABLED=true'],
+                         ['--kit', './other'], ['--skills', 'readwrite'], ['--detach'], ['--cloud']):
+            with self.assertRaises(ValueError):
+                RUNNER['build_command'](ROOT, 'pi', ['--interface', 'paseo', '--paseo-port', '6768', *override], DEFAULTS)
+
+    def test_terminal_behavior_remains_default(self):
+        command = RUNNER['build_command'](ROOT, 'pi', [], DEFAULTS)
+        self.assertNotIn('--publish', command)
+        self.assertNotIn('--no-session', command)
+        self.assertFalse(any('paseo' in item for item in command))
+
+    def test_renderer_loads_guest_code_and_optional_image_only(self):
+        terminal = RENDERER['render_spec'](ROOT, 'pi-commandcode', 'raw')
+        paseo = RENDERER['render_spec'](ROOT, 'pi-commandcode', 'raw', interface='paseo')
+        self.assertNotEqual(terminal['sandbox']['image'], paseo['sandbox']['image'])
+        self.assertEqual(paseo['sandbox']['entrypoint'][0], 'python3')
+        self.assertEqual(terminal['credentials'], paseo['credentials'])
+        self.assertEqual(terminal['agentInstructions'], paseo['agentInstructions'])
+        self.assertTrue(any(row['path'].endswith('/paseo-entry.py') for row in paseo['setup']['files']))
+        with self.assertRaises(ValueError): RENDERER['render_spec'](ROOT, 'claude', interface='paseo')
+
+    def test_wrapper_preserves_guarded_startup_and_shell_quoting(self):
+        text = GUEST['wrapper_text'](['--model', 'commandcode/test;echo BAD', '--thinking', 'off'])
+        self.assertIn('codex-bootstrap.mjs', text)
+        self.assertIn('/opt/pi-commandcode/index.ts', text)
+        self.assertIn('--no-approve', text)
+        self.assertIn("'commandcode/test;echo BAD'", text)
+        self.assertTrue(text.endswith(' "$@"\n'))
+        result = subprocess.run(['sh', '-n'], input=text, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn('--approve', GUEST['wrapper_text']([], 'allow'))
+
+    def test_guest_configuration_disables_relay_and_optional_services(self):
+        config = GUEST['config']('/guest/pi-entry', False)
+        self.assertFalse(config['daemon']['relay']['enabled'])
+        self.assertFalse(config['daemon']['usage']['enabled'])
+        self.assertFalse(config['daemon']['mcp']['enabled'])
+        self.assertFalse(config['features']['webUi']['enabled'])
+        self.assertFalse(config['features']['voiceMode']['enabled'])
+        self.assertFalse(config['pluginsEnabled'])
+        self.assertFalse(config['agents']['providers']['claude']['enabled'])
+        self.assertTrue(config['agents']['providers']['pi']['enabled'])
+        self.assertNotIn('auth', config['daemon'])  # official TTY prompt must set this before listening
+
+    def test_guest_files_are_private_and_symlinks_refused(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary) / 'paseo'
+            GUEST['prepare'](home, ['--model', 'commandcode/test'])
+            self.assertEqual(home.stat().st_mode & 0o777, 0o700)
+            self.assertEqual((home / 'config.json').stat().st_mode & 0o777, 0o600)
+            self.assertEqual((home / 'pi-entry').stat().st_mode & 0o777, 0o700)
+            link = Path(temporary) / 'link'; link.symlink_to(home, target_is_directory=True)
+            with self.assertRaises(ValueError): GUEST['prepare'](link, [])
+            target = home / 'config.json'; target.unlink(); target.symlink_to(Path(temporary) / 'untouched')
+            with self.assertRaises(OSError): GUEST['prepare'](home, [])
+            self.assertFalse((Path(temporary) / 'untouched').exists())
+
+    def test_inherited_paseo_overrides_are_cleared(self):
+        env = GUEST['environment']('/guest/paseo', original={
+            'PASEO_PASSWORD': 'TEST_ONLY_NOT_REAL', 'PASEO_HOST': 'untrusted.invalid:80',
+            'PASEO_RELAY_ENABLED': 'true', 'HTTP_PROXY': 'http://proxy.invalid:8080'})
+        self.assertNotIn('PASEO_PASSWORD', env)
+        self.assertNotIn('PASEO_HOST', env)
+        self.assertEqual(env['PASEO_RELAY_ENABLED'], 'false')
+        self.assertEqual(env['HTTP_PROXY'], 'http://proxy.invalid:8080')
+
+    def test_launcher_plan_does_not_launch_or_prompt(self):
+        command = LAUNCHER['launch_command'](ROOT, ROOT / 'checks/base-audit-project', 'base', 'commandcode', interface='paseo')
+        self.assertIn('--interface', command)
+        self.assertNotIn('--paseo-port', command)  # prompt only when actually launching
+        result = subprocess.run([sys.executable, str(ROOT / 'bin/pisbl'), str(ROOT / 'checks/base-audit-project'),
+                                 '--plan', '--interface', 'paseo'], capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(json.loads(result.stdout)['sandboxStarted'])
+        for values in ({'agent': 'claude'}, {'agent': 'commandcode', 'resume': True}):
+            with self.assertRaises(ValueError):
+                LAUNCHER['launch_command'](ROOT, ROOT / 'checks/base-audit-project', 'base', interface='paseo', **values)
+
+    def test_configuration_is_public_and_confirmation_required(self):
+        with patch('builtins.input', side_effect=['6768', 'n', 'y', 'yes']), patch('sys.stdout', new=io.StringIO()):
+            public = PASEO['configure'](PASEO['options']())
+        self.assertEqual(public, {'port': '6768', 'web_ui': 'off', 'project_trust': 'allow'})
+        with patch('builtins.input', side_effect=['', '', '', 'no']), patch('sys.stdout', new=io.StringIO()):
+            with self.assertRaises(ValueError): PASEO['configure'](PASEO['options']())
+
+    def test_build_dry_run_has_no_processes_or_writes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            cache = Path(temporary) / 'nonexistent'
+            with patch('subprocess.run', side_effect=AssertionError('No process in dry run')), patch('sys.stdout', new=io.StringIO()):
+                result = PASEO['build'](ROOT, 'local/test:parent', cache, dry=True)
+            self.assertTrue(result['dryRun'])
+            self.assertFalse(cache.exists())
+
+    def test_build_access_gate_precedes_builds_and_archive_writes(self):
+        denied = Mock(side_effect=RuntimeError('Host login required'))
+        with tempfile.TemporaryDirectory() as temporary:
+            cache = Path(temporary) / 'nonexistent'
+            with patch.dict(PASEO['build'].__globals__, {'require_access': denied}):
+                with self.assertRaisesRegex(RuntimeError, 'Host login'):
+                    PASEO['build'](ROOT, 'local/test:parent', cache)
+            self.assertFalse(cache.exists())
+
+    def test_access_gate_lists_templates_not_credentials(self):
+        with patch('subprocess.run', return_value=Mock(returncode=1, stderr='TEST_ONLY_DETAIL_DO_NOT_ECHO')) as process:
+            with self.assertRaises(RuntimeError) as error: PASEO['require_access']()
+        self.assertEqual(process.call_args.args[0], ['sbx', '--no-input', 'template', 'ls', '--json'])
+        self.assertNotIn('TEST_ONLY_DETAIL', str(error.exception))
+
+    def test_runner_access_gate_precedes_session_writes(self):
+        class Terminal(io.StringIO):
+            def isatty(self): return True
+        denied = Mock(side_effect=RuntimeError('Host login required'))
+        session = Mock(side_effect=AssertionError('No session writes before preflight'))
+        replacements = {'PASEO': {**RUNNER['main'].__globals__['PASEO'], 'require_access': denied},
+                        'session_layout': session}
+        with patch.dict(RUNNER['main'].__globals__, replacements), \
+             patch.object(sys, 'argv', ['pisb-run', 'pi', str(ROOT / 'checks/base-audit-project'),
+                                       '--interface', 'paseo', '--provider', 'commandcode']), \
+             patch.object(sys, 'stdin', Terminal()), patch.object(sys, 'stdout', Terminal()), \
+             patch.object(sys, 'stderr', io.StringIO()):
+            self.assertEqual(RUNNER['main'](), 1)
+        denied.assert_called_once()
+        session.assert_not_called()
+
+
+if __name__ == '__main__': unittest.main()

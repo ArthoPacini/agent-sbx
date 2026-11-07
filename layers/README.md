@@ -41,7 +41,7 @@ COMMON + TOOLS-RAW + optional TOOLS-BASE + optional TOOLS-FULL. Pi and Claude re
 
 Pi gets AGENTS.md, native gets CLAUDE.md in the guest-only workspace parent. Project files preserved; Markdown changes need no image rebuild. Never claim a higher tier's tools in a raw guest. All tool inventory fragments live under agents/tools-*.md.
 
-125 unit tests and offline validation of all six kits pass. Explicit live agent regressions: Pi/CC and native Claude on all tiers, OR/Codex on base, native environment+project contexts unchanged; 8 tiny real model prompts, all guests fresh10CPU/24GiB and removed. Safe reports .run/checks/tier-agents-live.json and claude-production-*-live.json.
+143 unit tests and offline validation of all nine kits (six terminal plus three optional Paseo tier variants) pass. Earlier explicit live agent regressions (not repeated for Paseo): Pi/CC and native Claude on all tiers, OR/Codex on base, native environment+project contexts unchanged; 8 tiny real model prompts, all guests fresh10CPU/24GiB and removed. Safe reports .run/checks/tier-agents-live.json and claude-production-*-live.json.
 
 New tool audit passed in actual BASE and FULL guests (ast-grep, bat, delta, just, actionlint, hadolint; typst, mutool, htmlq, Mermaid, tesseract OSD): `.run/checks/tools-v2-live.json`.
 
@@ -49,8 +49,23 @@ Full format fixtures passed BOTH mountless/network-disabled Docker and actual fu
 
 Browser-v3 archive .run/images/tiers-v2-new.tar imported separately, old full preserved. See browser/README.md and browser-lock.json for pinned revision/tests. Original archive exports the earlier shared layers with deduplication: .run/images/tiers-raw-base-full-v1.tar, imported into sbx. Image IDs/sizes .run/images/tiers-v1.json; installed apt manifests raw/base/full-packages-v1.tsv. No auth data/model credentials in builds/images/flags, no host config/socket mounts or global network/sbx upgrade. No old image deletion or pruning.
 
+## Optional Paseo layer (experimental)
+
+`paseo/Dockerfile` installs pinned `@getpaseo/cli@0.15.3` with a transitive npm lock
+and `npm ci --ignore-scripts`. `pisb-build --target paseo --tier base` explicitly
+builds/imports an optional child; `--target all` does not include it. The baseline
+three tiers, registry, agent versions, and application defaults are unchanged.
+The tested BASE child is 5.21 GB logical, about 1.13 GB extra.
+
+Mountless Docker tests passed official hidden password setup, loopback-only
+publication, HTTP/WebSocket authentication, web UI, Pi availability, guarded Pi
+RPC, and owned-container removal. Current sbx 0.51.0 requires private host login,
+so the optional image is not imported and real sbx publishing remains unverified.
+Upstream dependency advisories remain; this is not a publicly exposed service.
+See [PASEO.md](../PASEO.md) for configuration, session limits, and test scope.
+
 ## OS refresh / pisbl (Phase 7D)
 
-Normal launches reuse cached images; nothing auto-updates. `pisbl` is a 5-step curses picker (tier -> agent -> session -> instruction profile -> pinned/cached/new apt refresh). `bin/pisb-update-image --tier T --dry-run` prints the public plan; a real run builds a new `os-<UTC>-<id>` image with `apt-get update && upgrade && autoremove && clean` (no `full-upgrade`, `--purge` or `sudo`), checks versions in Docker and a disposable guest, verifies private Docker and (full) strict browser, then imports and records it in `.run/updates/history.json`. Old images and the registry default stay untouched; no host/runtime/kernel update.
+Normal launches reuse cached images; nothing auto-updates. `pisbl` is a 6-step curses picker (tier -> agent -> interface -> session -> instruction profile -> image). Terminal mode offers pinned/cached/new apt refresh; experimental Paseo uses an explicitly built optional child of a cached parent. `bin/pisb-update-image --tier T --dry-run` prints the public plan; a real run builds a new `os-<UTC>-<id>` image with `apt-get update && upgrade && autoremove && clean` (no `full-upgrade`, `--purge` or `sudo`), checks versions in Docker and a disposable guest, verifies private Docker and (full) strict browser, then imports and records it in `.run/updates/history.json`. Old images and the registry default stay untouched; no host/runtime/kernel update.
 
 Verified on BASE: `1ae72671b17d4e5aa8060ee22e940ebd` then the cleanup-hardened `4c272c11b3224ad09045377bea368aca` (image `local/agent-sbx-base:os-20261104T142400Z-4c272c11`); 10 apt packages upgraded (notably Compose 5.6.1 -> 5.7.0), autoremove reported 0 removals, no retained `.deb` files or apt lists, Pi1.4.0/Claude2.1.317/CommandCode0.7.3 unchanged, guest kernel reported 7.0.14 (runtime-managed). Both refreshed caches remain selectable. Real Pi/CC and native-Claude production calls passed on the refreshed cache; both guests auto-removed. RAW/FULL refresh uses the same code path but was not executed in this phase. Reports: `.run/checks/image-update-agent-live.json`, `.run/updates/<id>/`. Clean provisioning: `python3 bin/pisb-build --dry-run --target all`, then `--target all --yes`; builds pinned public sources and imports images.

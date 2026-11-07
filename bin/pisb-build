@@ -22,6 +22,8 @@ from urllib.request import Request, urlopen
 
 ROOT=Path(__file__).resolve().parent.parent
 PATHS=runpy.run_path(str(ROOT/'lib/pisb_paths.py'))
+IMAGES=runpy.run_path(str(ROOT/'lib/pisb_images.py'))
+PASEO=runpy.run_path(str(ROOT/'lib/pisb_paseo.py'))
 TARGETS=('raw','base','full','browser')
 
 
@@ -142,7 +144,9 @@ def build(target,dry=False,force=False):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--target',choices=['all','raw','base','full','browser'],default='all')
+    parser.add_argument('--target',choices=['all','raw','base','full','browser','paseo'],default='all')
+    parser.add_argument('--tier',choices=['raw','base','full'],default='base',help='parent tier for optional Paseo layer')
+    parser.add_argument('--image-version',default='pinned',help='parent cached OS-refresh ID for Paseo')
     parser.add_argument('--dry-run',action='store_true')
     parser.add_argument('--force',action='store_true')
     parser.add_argument('--yes',action='store_true')
@@ -151,6 +155,14 @@ def main():
         if platform.machine() not in {'arm64','aarch64'}:raise ValueError('this build lock is linux/arm64 only')
         if not shutil.which('docker'):raise ValueError('docker is required for image builds')
         if not shutil.which('sbx'):raise ValueError('sbx is required for image import')
+        if args.target == 'paseo':
+            parent=IMAGES['resolve'](ROOT,args.tier,args.image_version)['image']
+            if not args.dry_run and not exists(parent):
+                raise ValueError('Build the selected parent tier first; optional Paseo never replaces it')
+            if not args.dry_run and not args.yes:
+                if not sys.stdin.isatty() or input('Build/import optional Paseo image (known dependency advisories; see PASEO.md)? [y/N] ').lower()!='y':return 0
+            result=PASEO['build'](ROOT,parent,PATHS['paths'](ROOT).cache,args.dry_run,args.force)
+            print(json.dumps(result,indent=2));return 0
         print(json.dumps({'target':args.target,'dryRun':args.dry_run,'force':args.force,
           'note':'network-heavy build from official Pi image, public binaries, npm, Rust htmlq; no credentials/models'},indent=2))
         if args.dry_run:

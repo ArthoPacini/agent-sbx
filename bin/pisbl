@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Five-step stdlib TUI: tier -> agent -> session -> instructions -> image."""
+"""Six-step TUI: tier -> agent -> interface -> session -> instructions -> image."""
 import argparse
 import curses
 import json
@@ -13,18 +13,29 @@ RUNNER=runpy.run_path(str(ROOT/'bin/pisb-run'))
 IMAGES=runpy.run_path(str(ROOT/'lib/pisb_images.py'))
 SESSIONS=runpy.run_path(str(ROOT/'lib/pisb_sessions.py'))
 PROFILES=runpy.run_path(str(ROOT/'lib/pisb_profiles.py'))
+PASEO=runpy.run_path(str(ROOT/'lib/pisb_paseo.py'))
 AGENTS=[('commandcode','Pi + CommandCode GOAT'),('openrouter','Pi + OpenRouter'),
         ('codex','Pi + OpenAI Codex legacy subscription'),('claude','Native Claude Code subscription')]
 TIERS=[('raw','RAW - agents/private Docker foundation'),('base','BASE - small coding utilities (default)'),
        ('full','FULL - documents/data/OCR/media + browser')]
 
 
-def launch_command(root,workspace,tier,agent,version='pinned',native_args=(),sessions='persistent',instruction_profile='none',resume=False):
+def launch_command(root,workspace,tier,agent,version='pinned',native_args=(),sessions='persistent',instruction_profile='none',resume=False,interface='terminal',paseo=None):
     if agent=='chatgpt':agent='codex'
     if tier not in {'raw','base','full'} or agent not in {a[0] for a in AGENTS}:raise ValueError('Invalid launcher selection')
     IMAGES['resolve'](root,tier,version)
     command=[sys.executable,str(Path(root)/'bin/pisb-run'),'pi',str(workspace),'--tools',tier,
              '--image-version',version,'--sessions',sessions]
+    if interface not in {'terminal','paseo'}:raise ValueError('Unknown interface')
+    if interface=='paseo':
+        if agent=='claude' or native_args or resume:
+            raise ValueError('Paseo is Pi-only and manages its own session selection/native arguments')
+        command.extend(['--interface','paseo'])
+        if paseo:
+            public=PASEO['options'](paseo['port'],paseo['web_ui'],paseo['project_trust'])
+            command.extend(['--paseo-port',public['port'],'--paseo-web-ui',public['web_ui'],
+                            '--paseo-project-trust',public['project_trust']])
+    elif paseo:raise ValueError('Paseo settings require the Paseo interface')
     if instruction_profile!='none':command.extend(['--profile',instruction_profile])
     if agent=='claude':command.extend(['--agent','claude'])
     else:command.extend(['--provider',agent])
@@ -61,51 +72,60 @@ def choose(screen,root,workspace,defaults):
     try:curses.curs_set(0)
     except curses.error:pass
     tier_index=1;agent_index=next((i for i,a in enumerate(AGENTS) if a[0]=={'chatgpt':'codex'}.get(defaults['provider'],defaults['provider'])),0)
-    instruction_index=0;step=0
+    instruction_index=0;interface_index=0;interface='terminal';step=0
     footer=str(workspace)+f" | {defaults['cpus']} CPUs / {defaults['memory']} | fresh --rm"
     while True:
         if step==0:
-            answer=draw_menu(screen,1,5,'Tool tier',[x[1] for x in TIERS],tier_index,footer)
+            answer=draw_menu(screen,1,6,'Tool tier',[x[1] for x in TIERS],tier_index,footer)
             if answer in (None,'back'):return None
             tier_index=answer;step=1
         elif step==1:
-            answer=draw_menu(screen,2,5,'Agent / starting Pi provider',[x[1] for x in AGENTS],agent_index,footer)
+            answer=draw_menu(screen,2,6,'Agent / starting Pi provider',[x[1] for x in AGENTS],agent_index,footer)
             if answer is None:return None
             if answer=='back':step=0;continue
             agent_index=answer;step=2
         elif step==2:
-            agent=AGENTS[agent_index][0];agent_key='claude' if agent=='claude' else 'pi'
-            rows=SESSIONS['entries'](workspace,agent_key)
-            options=['New persistent session']
-            if rows:options+=['Resume last session','Manage saved sessions']
-            options+=['New ephemeral session (not saved)']
-            answer=draw_menu(screen,3,5,'Session',options,0,footer)
+            options=['Terminal - normal agent session']
+            if AGENTS[agent_index][0]!='claude':
+                options.append('Paseo - direct from this Mac (experimental; relay OFF)')
+            answer=draw_menu(screen,3,6,'Interface',options,min(interface_index,len(options)-1),footer)
             if answer is None:return None
             if answer=='back':step=1;continue
+            interface_index=answer;interface='paseo' if answer==1 else 'terminal';step=3
+        elif step==3:
+            agent=AGENTS[agent_index][0];agent_key='claude' if agent=='claude' else 'pi'
+            rows=SESSIONS['entries'](workspace,agent_key)
+            options=['New persistent session' if interface=='terminal' else 'New Paseo server - save Pi transcripts (not UI history)']
+            if rows and interface=='terminal':options+=['Resume last session','Manage saved sessions']
+            options+=['New ephemeral session (not saved)']
+            answer=draw_menu(screen,4,6,'Session',options,0,footer)
+            if answer is None:return None
+            if answer=='back':step=2;continue
             if options[answer]=='Manage saved sessions':
                 return {'manage':True,'agent':agent_key}
             resume=options[answer]=='Resume last session'
             sessions='off' if options[answer].startswith('New ephemeral') else 'persistent'
-            step=3;session_choice=(sessions,resume)
-        elif step==3:
+            step=4;session_choice=(sessions,resume)
+        elif step==4:
             instruction_profiles=[('none','Environment only')]+[(p['id'],p['title']) for p in PROFILES['listing'](root)]
             labels=[title for _,title in instruction_profiles]
-            answer=draw_menu(screen,4,5,'Instruction profile',labels,instruction_index,footer)
+            answer=draw_menu(screen,5,6,'Instruction profile',labels,instruction_index,footer)
             if answer is None:return None
-            if answer=='back':step=2;continue
-            instruction_index=answer;step=4
+            if answer=='back':step=3;continue
+            instruction_index=answer;step=5
         else:
             tier=TIERS[tier_index][0];cached=IMAGES['choices'](root,tier)
             labels=['Pinned cached image - no network/update']+[
                 'Cached OS refresh '+str(row.get('created',''))+' - '+row['id'][:8] for row in cached[1:]]
-            labels.append('NEW apt-refresh image - keeps agent pins; NO kernel/host update')
-            answer=draw_menu(screen,5,5,'Cached image or explicit OS refresh',labels,0,footer)
+            if interface=='terminal':labels.append('NEW apt-refresh image - keeps agent pins; NO kernel/host update')
+            answer=draw_menu(screen,6,6,'Cached image or explicit OS refresh',labels,0,footer)
             if answer is None:return None
-            if answer=='back':step=3;continue
+            if answer=='back':step=4;continue
             version='update' if answer==len(cached) else cached[answer]['id']
             instruction=instruction_profiles[instruction_index][0]
             return {'tier':tier,'profile':AGENTS[agent_index][0],'session':session_choice[0],
-                    'resume':session_choice[1],'instruction_profile':instruction,'image_version':version}
+                    'resume':session_choice[1],'instruction_profile':instruction,'image_version':version,
+                    'interface':interface}
 
 
 def main():
@@ -118,6 +138,10 @@ def main():
     parser.add_argument('--profile',help='agent/provider shortcut (legacy) or instruction profile name')
     parser.add_argument('--instruction-profile',default='none',help='optional profile folder name')
     parser.add_argument('--image-version',default='pinned')
+    parser.add_argument('--interface',default='terminal',choices=['terminal','paseo'],help='interface for --plan')
+    parser.add_argument('--paseo-port',help='auto or host loopback port; otherwise prompt at launch')
+    parser.add_argument('--paseo-web-ui',choices=['on','off'])
+    parser.add_argument('--paseo-project-trust',choices=['ignore','allow'])
     parser.add_argument('--session',default='new',choices=['new','resume','off'])
     parser.add_argument('--sessions',default='persistent',choices=['persistent','off'],help=argparse.SUPPRESS)
     argv=sys.argv[1:]
@@ -138,7 +162,7 @@ def main():
             selected={'tier':args.tier,'profile':agent or defaults['provider'],
                       'session':'off' if args.session=='off' else 'persistent',
                       'resume':args.session=='resume','instruction_profile':instruction,
-                      'image_version':args.image_version}
+                      'image_version':args.image_version,'interface':args.interface}
         else:
             if not sys.stdin.isatty() or not sys.stdout.isatty():raise ValueError('Interactive terminal required; use --plan for a no-launch review')
             selected=curses.wrapper(choose,ROOT,workspace,defaults)
@@ -154,8 +178,12 @@ def main():
             if input('Build/test/cache NEW image (minutes/GB), retaining old images? [y/N] ').lower()!='y':
                 print('Cancelled; no build/launch.');return 0
             selected['image_version']=updater['refresh'](ROOT,selected['tier'])['id']
+        paseo=None
+        if any(value is not None for value in (args.paseo_port,args.paseo_web_ui,args.paseo_project_trust)):
+            paseo=PASEO['options'](args.paseo_port or 'auto',args.paseo_web_ui or 'on',args.paseo_project_trust or 'ignore')
         command=launch_command(ROOT,workspace,selected['tier'],selected['profile'],selected['image_version'],native,
-            selected.get('session','persistent'),selected.get('instruction_profile','none'),selected.get('resume',False))
+            selected.get('session','persistent'),selected.get('instruction_profile','none'),selected.get('resume',False),
+            selected.get('interface','terminal'),paseo)
         if args.plan or args.dry_run:
             print(json.dumps({'selection':selected,'command':command,'sandboxStarted':False,'updated':False},indent=2));return 0
         print('Launching '+selected['tier']+' / '+selected['profile']+' / '+selected['image_version'][:12],flush=True)
