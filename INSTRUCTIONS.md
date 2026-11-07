@@ -53,7 +53,7 @@ The detailed `agents/reference/` files and separate browser fragment were remove
 
 ## Verification
 
-143 unit tests pass, including optional Paseo plan/configuration tests. Prompt tests check:
+146 unit tests pass, including optional Paseo plan/configuration/cache tests. Prompt tests check:
 
 - Pi and Claude receive identical content for each tier
 - no provider/agent names appear

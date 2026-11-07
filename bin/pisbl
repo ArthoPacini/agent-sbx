@@ -115,7 +115,9 @@ def choose(screen,root,workspace,defaults):
             instruction_index=answer;step=5
         else:
             tier=TIERS[tier_index][0];cached=IMAGES['choices'](root,tier)
-            labels=['Pinned cached image - no network/update']+[
+            pinned_label = ('Pinned parent + prebuilt Paseo child (cache checked at launch)' if interface=='paseo'
+                            else 'Pinned cached image - no network/update')
+            labels=[pinned_label]+[
                 'Cached OS refresh '+str(row.get('created',''))+' - '+row['id'][:8] for row in cached[1:]]
             if interface=='terminal':labels.append('NEW apt-refresh image - keeps agent pins; NO kernel/host update')
             answer=draw_menu(screen,6,6,'Cached image or explicit OS refresh',labels,0,footer)
@@ -186,7 +188,7 @@ def main():
             selected.get('interface','terminal'),paseo)
         if args.plan or args.dry_run:
             print(json.dumps({'selection':selected,'command':command,'sandboxStarted':False,'updated':False},indent=2));return 0
-        print('Launching '+selected['tier']+' / '+selected['profile']+' / '+selected['image_version'][:12],flush=True)
+        print('Launching '+selected['tier']+' / '+selected['profile']+' / '+selected.get('interface','terminal')+' / '+selected['image_version'][:12],flush=True)
         os.execv(command[0],command)
     except KeyboardInterrupt:print('\nCancelled; no new launch requested.');return 130
     except (OSError,ValueError,RuntimeError,curses.error,subprocess.SubprocessError) as exc:

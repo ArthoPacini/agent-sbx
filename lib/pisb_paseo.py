@@ -1,6 +1,9 @@
 """Optional guest-only Paseo deployment. Public settings only; no passwords."""
 import hashlib
+import json
 from pathlib import Path
+import shlex
+import sys
 import socket
 import subprocess
 
@@ -64,6 +67,27 @@ def require_access():
     if result.returncode:
         raise RuntimeError('Cannot access sbx templates. Run sbx template ls in your own terminal; '
                            'sbx 0.51 may require a private sbx login first. No guest or image build started.')
+    try:
+        rows = json.loads(result.stdout)
+    except (ValueError, TypeError):
+        raise RuntimeError('Cannot parse sbx template inventory; no guest started') from None
+    if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+        raise RuntimeError('Unexpected sbx template inventory; no guest started')
+    return rows
+
+
+def require_image(root, parent, tier, image_version='pinned'):
+    """Check the sbx cache, not Docker's separate build image store."""
+    tag = image(root, parent)
+    cached = {str(row.get('repository', '')).removeprefix('docker.io/') + ':' + str(row.get('tag', ''))
+              for row in require_access()}
+    if tag.removeprefix('docker.io/') not in cached:
+        command = [sys.executable, str(Path(root) / 'bin/pisb-build'), '--target', 'paseo', '--tier', tier]
+        if image_version != 'pinned': command.extend(['--image-version', image_version])
+        raise RuntimeError('Paseo image is not cached in sbx: ' + tag +
+                           '. Docker and sbx have separate image stores. Build/import it first:\n  ' +
+                           shlex.join(command) + '\nNo configuration prompts or sandbox started.')
+    return tag
 
 
 def build(root, parent, cache, dry=False, force=False):
@@ -85,4 +109,9 @@ def build(root, parent, cache, dry=False, force=False):
             folder.mkdir(parents=True, exist_ok=True)
             with (folder / 'build.log').open('ab') as output:
                 subprocess.run(item, check=True, stdout=output, stderr=subprocess.STDOUT)
+    if not dry:
+        cached = {str(row.get('repository', '')).removeprefix('docker.io/') + ':' + str(row.get('tag', ''))
+                  for row in require_access()}
+        if tag.removeprefix('docker.io/') not in cached:
+            raise RuntimeError('Paseo import finished but the exact image is absent from the sbx cache')
     return {'image': tag, 'parent': parent, 'dryRun': dry, 'relay': False, 'hostBind': '127.0.0.1'}

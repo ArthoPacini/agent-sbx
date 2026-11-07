@@ -118,9 +118,10 @@ Selecting Paseo opens terminal questions for the host port, browser UI, and
 project `.pi` trust, then an official hidden guest password prompt. Normal
 terminal mode remains the default. No host npm install is required.
 
-**Pi only initially.** Docker UI/auth/RPC proofs pass; actual sbx import/publishing
-is pending private host `sbx login` on the current 0.51.0 installation. Upstream
-npm dependency advisories remain. See [PASEO.md](PASEO.md) for the tested scope,
+**Pi only initially.** Docker UI/auth/RPC proofs and actual sbx import, loopback
+publishing, authenticated host access, and Ctrl-C cleanup pass. The launcher checks
+sbx's separate image cache before setup prompts. Real model calls through Paseo
+are not yet tested; upstream npm dependency advisories remain. See [PASEO.md](PASEO.md) for the tested scope,
 explicit CLI options, lifecycle/session limits, and security details.
 
 ## Sessions

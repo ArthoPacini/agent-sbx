@@ -181,7 +181,7 @@ class PaseoTests(unittest.TestCase):
             def isatty(self): return True
         denied = Mock(side_effect=RuntimeError('Host login required'))
         session = Mock(side_effect=AssertionError('No session writes before preflight'))
-        replacements = {'PASEO': {**RUNNER['main'].__globals__['PASEO'], 'require_access': denied},
+        replacements = {'PASEO': {**RUNNER['main'].__globals__['PASEO'], 'require_image': denied},
                         'session_layout': session}
         with patch.dict(RUNNER['main'].__globals__, replacements), \
              patch.object(sys, 'argv', ['pisb-run', 'pi', str(ROOT / 'checks/base-audit-project'),
@@ -191,6 +191,35 @@ class PaseoTests(unittest.TestCase):
             self.assertEqual(RUNNER['main'](), 1)
         denied.assert_called_once()
         session.assert_not_called()
+
+    def test_template_inventory_is_validated_without_echoing_content(self):
+        with patch('subprocess.run', return_value=Mock(returncode=0, stdout='[]')):
+            self.assertEqual(PASEO['require_access'](), [])
+        for body in ('TEST_ONLY_UNTRUSTED_CONTENT', '{}', '[null]'):
+            with patch('subprocess.run', return_value=Mock(returncode=0, stdout=body)):
+                with self.assertRaises(RuntimeError) as error: PASEO['require_access']()
+                self.assertNotIn('TEST_ONLY_UNTRUSTED_CONTENT', str(error.exception))
+
+    def test_missing_sbx_image_reports_exact_build_import_command(self):
+        parent = 'docker.io/local/agent-sbx-full:TEST'
+        with patch.dict(PASEO['require_image'].__globals__, {'require_access': lambda: []}):
+            with self.assertRaises(RuntimeError) as error:
+                PASEO['require_image'](ROOT, parent, 'full', 'c' * 32)
+        message = str(error.exception)
+        self.assertIn(PASEO['image'](ROOT, parent), message)
+        self.assertIn('--target paseo --tier full --image-version ' + 'c' * 32, message)
+        self.assertIn('separate image stores', message)
+        self.assertIn('No configuration prompts', message)
+        self.assertNotIn('--pull missing', message)
+
+    def test_sbx_image_match_accepts_registry_qualified_and_short_names(self):
+        parent = 'docker.io/local/agent-sbx-base:tools-v2'
+        tag = PASEO['image'](ROOT, parent)
+        repository, version = tag.rsplit(':', 1)
+        for repo in (repository, repository.removeprefix('docker.io/')):
+            inventory = [{'repository': repo, 'tag': version, 'id': 'TEST'}]
+            with patch.dict(PASEO['require_image'].__globals__, {'require_access': lambda: inventory}):
+                self.assertEqual(PASEO['require_image'](ROOT, parent, 'base'), tag)
 
 
 if __name__ == '__main__': unittest.main()

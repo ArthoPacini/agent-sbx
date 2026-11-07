@@ -1,10 +1,11 @@
 # Optional Paseo interface
 
-**Experimental.** The pinned layer, official password prompt, loopback HTTP/auth,
-web UI, Pi detection, and guarded Pi RPC passed a mountless Docker proof.
-**Actual sbx publishing/import has not been verified yet:** the current sbx 0.51.0
-installation requires a private host `sbx login`. No model-provider credentials
-or paid model requests were used for these proofs.
+**Experimental.** Docker proofs passed the pinned layer, hidden password prompt,
+HTTP/WebSocket authentication, web UI, Pi detection, and guarded Pi RPC. The BASE
+image is now imported into sbx 0.51.0, and a real production-launcher sbx test
+passed loopback publishing, authenticated host access, rendered-instruction
+placement, and Ctrl-C automatic guest removal. No model-provider credential
+values were read and no model requests were made.
 
 [Paseo](https://github.com/getpaseo/paseo) is a separate CLI/daemon, not a Pi
 extension. This mode runs it **inside the disposable guest**, not on your Mac.
@@ -40,6 +41,12 @@ Use `--tier raw` or `--tier full` for those parents. For an already verified OS
 refresh, also pass its `--image-version ID` when building and launching. `--target
 all` does **not** include Paseo. New OS refreshes are created through terminal mode
 first; their optional Paseo child must then be built explicitly.
+
+**Docker's image store and sbx's cache are separate.** Having the image in
+`docker image ls` is not enough. The builder imports it with `sbx template load`
+and verifies the exact tag afterward. The launcher checks that same sbx inventory
+before asking setup questions or creating session directories. If missing, it
+prints the exact build/import command; `--pull never` stays unchanged.
 
 ## Choose it in the launcher
 
@@ -113,8 +120,9 @@ Pi command points at a guest-only wrapper that:
 The model/provider credentials still use the existing **host sbx secret proxy**.
 No host `~/.pi`, `~/.claude`, SSH, Docker socket, or Paseo home is mounted. The same
 rendered environment instructions and optional instruction-profile payload are
-retained. Delivery/discovery by Paseo-spawned Pi still needs live sbx context
-verification after the login gate is resolved. Paseo can override model/thinking through its UI. Other native Paseo agent
+retained. The real sbx test found the rendered environment payload on Pi's
+ancestor instruction-discovery path. Real model consumption of that context has
+not been tested through Paseo. Paseo can override model/thinking through its UI. Other native Paseo agent
 providers, Paseo plugins, usage discovery, MCP injection, browser tools, voice,
 and dictation start disabled in this integration. This is not the proposed Pi
 plugin manager; that remains separate future work.
@@ -172,23 +180,29 @@ remain with their packages.
 python3 -m unittest discover -s checks -p 'test_*.py' -q
 python3 checks/launcher-tui-live.py
 python3 checks/paseo-local-live.py
+python3 checks/paseo-sbx-live.py
 ```
 
-The last command creates/removes **only its own mountless Docker container** and
+`paseo-local-live.py` creates/removes **only its own mountless Docker container** and
 uses a public synthetic test password/placeholder, never real credentials. It
 checks official hidden TTY input, loopback-only publication, health, unauthorized
 HTTP API and WebSocket CLI rejection, authenticated access, untrusted Host rejection, bundled UI,
 Paseo's Pi catalog probe, direct guarded Pi RPC, and cleanup. It makes no model
-requests. Its report explicitly marks sbx publishing as unverified.
+requests. Its own report does not claim to verify sbx publishing.
+
+`paseo-sbx-live.py` exercises the actual production launcher in a fresh UUID guest,
+sharing only `checks/paseo-project`. It uses a public synthetic password, checks
+sbx's reported `127.0.0.1` mapping, host UI/HTTP auth, an authenticated Paseo
+WebSocket client, public instruction placement, and Ctrl-C automatic `--rm`.
+Only its newly owned guest may be removed. The test passes with zero model
+requests; the safe report is `.run/checks/paseo-sbx-live.json`.
 
 All nine generated kits (six terminal plus three Paseo tier variants) passed
 `sbx kit validate --offline` on 0.51.0. This schema check does not prove live
 port-forwarding or removal behavior.
 
-The optional BASE image was built locally; it has **not been imported into sbx**
-while the login gate is unresolved. Live sbx instruction delivery and Ctrl-C/port
-cleanup, RAW/FULL optional images, and real provider/model calls through Paseo
-have not been tested.
+The optional BASE image is built and imported. RAW/FULL optional images and real
+provider/model calls through Paseo have not been live-tested.
 
 ## Removal
 

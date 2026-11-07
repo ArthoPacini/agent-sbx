@@ -41,7 +41,7 @@ COMMON + TOOLS-RAW + optional TOOLS-BASE + optional TOOLS-FULL. Pi and Claude re
 
 Pi gets AGENTS.md, native gets CLAUDE.md in the guest-only workspace parent. Project files preserved; Markdown changes need no image rebuild. Never claim a higher tier's tools in a raw guest. All tool inventory fragments live under agents/tools-*.md.
 
-143 unit tests and offline validation of all nine kits (six terminal plus three optional Paseo tier variants) pass. Earlier explicit live agent regressions (not repeated for Paseo): Pi/CC and native Claude on all tiers, OR/Codex on base, native environment+project contexts unchanged; 8 tiny real model prompts, all guests fresh10CPU/24GiB and removed. Safe reports .run/checks/tier-agents-live.json and claude-production-*-live.json.
+146 unit tests and offline validation of all nine kits (six terminal plus three optional Paseo tier variants) pass. Earlier explicit live agent regressions (not repeated for Paseo): Pi/CC and native Claude on all tiers, OR/Codex on base, native environment+project contexts unchanged; 8 tiny real model prompts, all guests fresh10CPU/24GiB and removed. Safe reports .run/checks/tier-agents-live.json and claude-production-*-live.json.
 
 New tool audit passed in actual BASE and FULL guests (ast-grep, bat, delta, just, actionlint, hadolint; typst, mutool, htmlq, Mermaid, tesseract OSD): `.run/checks/tools-v2-live.json`.
 
@@ -59,8 +59,10 @@ The tested BASE child is 5.21 GB logical, about 1.13 GB extra.
 
 Mountless Docker tests passed official hidden password setup, loopback-only
 publication, HTTP/WebSocket authentication, web UI, Pi availability, guarded Pi
-RPC, and owned-container removal. Current sbx 0.51.0 requires private host login,
-so the optional image is not imported and real sbx publishing remains unverified.
+RPC, and owned-container removal. The BASE child is now imported into sbx 0.51.0;
+a production-launcher guest passed loopback publication, authenticated host client,
+rendered-instruction placement, and Ctrl-C automatic removal. No model requests
+were made. Preflight checks sbx's own image cache, not Docker's separate store.
 Upstream dependency advisories remain; this is not a publicly exposed service.
 See [PASEO.md](../PASEO.md) for configuration, session limits, and test scope.
 
