@@ -23,6 +23,7 @@ import urllib.error
 
 ROOT = Path(__file__).resolve().parent.parent
 PASEO = runpy.run_path(str(ROOT / 'lib/pisb_paseo.py'))
+CACHE = runpy.run_path(str(ROOT / 'lib/pisb_image_cache.py'))
 HTTP = runpy.run_path(str(ROOT / 'checks/paseo-local-live.py'))
 PASSWORD = HTTP['TEST_PASSWORD']  # public synthetic fixture, never a user's password
 
@@ -38,7 +39,7 @@ def exists(name):
 
 
 def main():
-    PASEO['require_image'](ROOT, 'docker.io/local/agent-sbx-base:tools-v2', 'base')
+    CACHE['require'](ROOT, 'base', interface='paseo')
     port = PASEO['host_port']('auto')
     name = None; pid = None; fd = None; reaped = False; output = bytearray()
     report = {'kind': 'production-sbx', 'result': 'FAIL', 'modelRequests': 0, 'realProviderCredentialsRead': False}

@@ -1,6 +1,6 @@
-# Shared agent foundation — VERIFIED, now RAW tier
+# Shared agent foundation — verified historical provenance
 
-Current architecture is three cumulative tiers; this directory records the original agent/Docker foundation now aliased as RAW. Utility BASE and document FULL recipes live under layers/. See ../../layers/README.md. Both agents/all Pi providers work in each tier.
+Current architecture is three cumulative tiers; this directory records the preserved agent/Docker foundation. Current RAW/BASE/FULL runtime tags add bundled, inactive-by-default Paseo; see ../../IMAGES.md. The historical image IDs/proofs below are not cache-availability claims. Utility BASE and document FULL recipes live under layers/. See ../../layers/README.md. Both agents/all Pi providers work in each tier.
 
 Candidate image: `docker.io/local/agent-sbx-base:claude-2.1.317-candidate`
 

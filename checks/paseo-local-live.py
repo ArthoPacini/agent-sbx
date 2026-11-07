@@ -22,7 +22,7 @@ import urllib.request
 import uuid
 
 ROOT = Path(__file__).resolve().parent.parent
-PASEO = runpy.run_path(str(ROOT / 'lib/pisb_paseo.py'))
+IMAGES = runpy.run_path(str(ROOT / 'lib/pisb_images.py'))
 TEST_PASSWORD = 'PISB_PUBLIC_TEST_ONLY_NOT_A_REAL_SECRET'
 
 
@@ -42,7 +42,7 @@ def request(port, path, authorized=False, host=None):
 
 
 def main():
-    image = PASEO['image'](ROOT, 'docker.io/local/agent-sbx-base:tools-v2')
+    image = IMAGES['resolve'](ROOT, 'base')['image']
     name = 'pisb-paseo-proof-' + uuid.uuid4().hex
     container = None
     terminal_process = None

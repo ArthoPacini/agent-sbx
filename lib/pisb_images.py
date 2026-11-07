@@ -1,4 +1,8 @@
-"""Public cached-image catalog; no auth files, secret values, network or subprocesses."""
+"""Declared images and saved verification history, NOT live cache inventory.
+
+Pure catalog functions: no auth, network, subprocesses, or availability claims.
+Live sbx/Docker checks live in pisb_image_cache.py.
+"""
 import json
 from pathlib import Path
 import re
@@ -27,10 +31,10 @@ def resolve(root,tier,version='pinned'):
     if tier not in {'raw','base','full'}:raise ValueError('Unknown image tier')
     if version=='pinned':
         image=json.loads((Path(root)/'layers/tiers.json').read_text())[tier]['image']
-        return {'id':'pinned','tier':tier,'image':image,'label':'Pinned cached image'}
+        return {'id':'pinned','tier':tier,'image':image,'label':'Pinned image'}
     for row in history(root):
         if row['id']==version and row['tier']==tier:return row
-    raise ValueError('Requested image version is not a verified cached build for this tier')
+    raise ValueError('Requested image version is not a verified saved build for this tier')
 
 
 def choices(root,tier):

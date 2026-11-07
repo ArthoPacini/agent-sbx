@@ -6,16 +6,16 @@ Disposable Docker Sandboxes for coding agents. One project is shared with the gu
 
 | Tier | Command | Image | Use |
 | --- | --- | --- | --- |
-| RAW | `pisbr` | `agent-sbx-raw:agents-v1` | Agents, private Docker, baseline tools |
-| BASE | `pisb` | `agent-sbx-base:tools-v2` | Raw plus small coding utilities |
-| FULL | `pisbf` | `agent-sbx-full:browser-v3` | Base plus documents, OCR, media, browser |
+| RAW | `pisbr` | `agent-sbx-raw:agents-v2` | Agents, private Docker, baseline tools |
+| BASE | `pisb` | `agent-sbx-base:tools-v3` | Raw plus small coding utilities |
+| FULL | `pisbf` | `agent-sbx-full:browser-v4` | Base plus documents, OCR, media, browser |
 
 Both agents work on every tier:
 
 - Pi with CommandCode, OpenRouter, or the existing OpenAI Codex legacy login
 - Native Claude Code with a Claude subscription
 
-The same image is shared by both agents. Pi and Claude receive identical environment instructions; only `AGENTS.md` versus `CLAUDE.md` differs.
+The same tier image is shared by both agents and both interfaces. Paseo is installed in each current tier but only started when selected. Pi and Claude receive identical environment instructions; only `AGENTS.md` versus `CLAUDE.md` differs.
 
 ## Requirements
 
@@ -46,7 +46,7 @@ pisb-build --dry-run --target all
 pisb-build --target all --yes
 ```
 
-This is network-heavy and downloads several GB. Existing cached images are skipped. `--target base`, `full`, or `browser` builds one layer only. RAW, BASE, FULL, and BROWSER build paths were tested from the pinned public sources.
+The first build is network-heavy and downloads several GB. Existing Docker builds are skipped, but missing sbx images are still imported. `--target raw`, `base`, or `full` selects a complete tier; `browser` aliases FULL. All current tiers include pinned Paseo, with no host npm install. See [IMAGES.md](IMAGES.md) for cache recovery and build-only/import-only options.
 
 If `~/.local/bin` is not on `PATH`, add it to your shell profile:
 
@@ -102,27 +102,33 @@ pisb --agent claude -- -c
 
 Each launch gets a fresh UUID name and is removed on exit. The project is mounted at its original path. Only project files and saved sessions persist.
 
+## Image cache and recovery
+
+`pisbl` checks **live sbx inventory**. Deleted OS refreshes no longer appear as
+cached merely because they exist in saved history. With an empty cache, step 6
+shows zero available and offers to **import from Docker** or **build + import**,
+with confirmation. Both interfaces use the same current tier images.
+
+Docker and sbx have separate image stores. Direct launchers check availability
+before creating sessions/guests. No silent downloads, `--pull missing`, pruning,
+or automatic history deletion. See [IMAGES.md](IMAGES.md).
+
 ## Optional Paseo interface (experimental)
 
-Paseo runs **inside the guest**, with relay off and a password-protected port bound
-only to your Mac's `127.0.0.1`:
+Paseo is already installed in the tier image. It does **not** start in terminal
+mode and needs no separate overlay:
 
 ```sh
-pisb-build --target paseo --tier base --dry-run
-pisb-build --target paseo --tier base --yes
 pisbl                         # choose Interface → Paseo
 # or: pisb --interface paseo
 ```
 
 Selecting Paseo opens terminal questions for the host port, browser UI, and
-project `.pi` trust, then an official hidden guest password prompt. Normal
-terminal mode remains the default. No host npm install is required.
-
-**Pi only initially.** Docker UI/auth/RPC proofs and actual sbx import, loopback
-publishing, authenticated host access, and Ctrl-C cleanup pass. The launcher checks
-sbx's separate image cache before setup prompts. Real model calls through Paseo
-are not yet tested; upstream npm dependency advisories remain. See [PASEO.md](PASEO.md) for the tested scope,
-explicit CLI options, lifecycle/session limits, and security details.
+project `.pi` trust, then an official hidden guest password prompt. The daemon
+runs inside the guest, relay off, with a password-protected host port bound only
+to `127.0.0.1`. **Pi only initially.** Real model calls through Paseo remain
+untested; upstream npm dependency advisories remain. See [PASEO.md](PASEO.md) for
+security, exact verification scope, and guest-only Paseo history limits.
 
 ## Sessions
 
@@ -213,7 +219,8 @@ Purge preserves the source checkout, project `.pisb` sessions, unlisted secrets/
 ## More documentation
 
 - [AUTH.md](AUTH.md) — provider login, credential checks, removal
-- [PASEO.md](PASEO.md) — optional direct-local Paseo interface and tested limits
+- [PASEO.md](PASEO.md) — bundled Paseo, optional direct-local interface, tested limits
+- [IMAGES.md](IMAGES.md) — live image availability and explicit cache recovery
 - [UNINSTALL.md](UNINSTALL.md) — removal and manual cleanup
 - [INSTRUCTIONS.md](INSTRUCTIONS.md) — prompt files, sizes, profiles
 - [layers/README.md](layers/README.md) — image recipes, tools, locks, tests

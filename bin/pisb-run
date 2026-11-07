@@ -14,6 +14,7 @@ IMAGES = runpy.run_path(str(ROOT / 'lib/pisb_images.py'))
 PATHS = runpy.run_path(str(ROOT / 'lib/pisb_paths.py'))
 PROFILES = runpy.run_path(str(ROOT / 'lib/pisb_profiles.py'))
 PASEO = runpy.run_path(str(ROOT / 'lib/pisb_paseo.py'))
+CACHE = runpy.run_path(str(ROOT / 'lib/pisb_image_cache.py'))
 THINKING_LEVELS = {"off", "minimal", "low", "medium", "high", "xhigh", "max"}
 PROVIDER_FIELDS = {"commandcode": "commandcode_model", "openrouter": "model", "chatgpt": "chatgpt_model"}
 PROVIDER_PREFIXES = {"commandcode": "commandcode", "openrouter": "openrouter", "chatgpt": "openai-codex"}
@@ -406,12 +407,11 @@ def main() -> int:
         if selection['help']: print(HELP); return 0
         ensure_supported(selection)
         workspace = validate_workspace(selection['workspaces'])
+        CACHE['require'](ROOT, selection['toolset'], selection['image_version'], selection['interface'])
         identifier = require_claude_ready(ROOT, selection) if selection['agent'] == 'claude' else require_chatgpt_ready(ROOT, selection)
         if selection['interface'] == 'paseo':
             if not sys.stdin.isatty() or not sys.stdout.isatty():
                 raise ValueError('Paseo needs an interactive terminal for private password setup; use pisbl --plan to review only')
-            parent = IMAGES['resolve'](ROOT, selection['toolset'], selection['image_version'])['image']
-            PASEO['require_image'](ROOT, parent, selection['toolset'], selection['image_version'])
             public = selection['paseo'] if selection['paseo_explicit'] else PASEO['configure'](selection['paseo'])
             public['port'] = str(PASEO['host_port'](public['port']))
             boundary = arguments.index('--') if '--' in arguments else len(arguments)

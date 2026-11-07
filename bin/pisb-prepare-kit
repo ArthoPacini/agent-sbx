@@ -12,7 +12,6 @@ ROOT = Path(__file__).resolve().parent.parent
 IMAGES = runpy.run_path(str(ROOT / 'lib/pisb_images.py'))
 PATHS = runpy.run_path(str(ROOT / 'lib/pisb_paths.py'))
 PROFILES = runpy.run_path(str(ROOT / 'lib/pisb_profiles.py'))
-PASEO = runpy.run_path(str(ROOT / 'lib/pisb_paseo.py'))
 
 
 def canonical_toolset(toolset):
@@ -74,7 +73,6 @@ def render_spec(root: Path, flavor: str, toolset: str = 'base', image_version: s
             'mode': '0600',
         })
     if interface == 'paseo':
-        spec['sandbox']['image'] = PASEO['image'](root, spec['sandbox']['image'])
         spec['name'] += '-paseo'
         spec['sandbox']['entrypoint'] = ['python3', '/home/agent/.local/share/pisb/paseo-entry.py']
         spec['setup']['files'].append({

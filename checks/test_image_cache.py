@@ -1,0 +1,188 @@
+"""Cache deletion/recovery and shared tier build regression tests. No real backend/auth."""
+import contextlib
+import io
+import json
+from pathlib import Path
+import runpy
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+ROOT = Path(__file__).resolve().parent.parent
+CACHE = runpy.run_path(str(ROOT / 'lib/pisb_image_cache.py'))
+IMAGES = runpy.run_path(str(ROOT / 'lib/pisb_images.py'))
+BUILD = runpy.run_path(str(ROOT / 'bin/pisb-build'))
+RUNNER = runpy.run_path(str(ROOT / 'bin/pisb-run'))
+
+
+class ImageCacheTests(unittest.TestCase):
+    def fixture(self):
+        temporary = tempfile.TemporaryDirectory()
+        root = Path(temporary.name)
+        (root / 'layers').mkdir()
+        (root / 'layers/tiers.json').write_bytes((ROOT / 'layers/tiers.json').read_bytes())
+        history = root / '.run/updates/history.json'; history.parent.mkdir(parents=True)
+        rows = [{'id': letter * 32, 'tier': 'base', 'image': 'docker.io/local/agent-sbx-base:os-TEST-' + letter,
+                 'imageId': 'sha256:' + letter * 64, 'verified': True, 'templateLoaded': True, 'created': letter}
+                for letter in ('a', 'b', 'c')]
+        history.write_text(json.dumps({'version': 1, 'images': rows}))
+        return temporary, root, rows
+
+    def inventory(self, *images):
+        return [{'repository': image.rsplit(':', 1)[0], 'tag': image.rsplit(':', 1)[1]} for image in images]
+
+    def test_empty_sbx_cache_never_presents_history_as_available(self):
+        temporary, root, history = self.fixture()
+        with temporary:
+            before = (root / '.run/updates/history.json').read_bytes()
+            for interface in ('terminal', 'paseo'):
+                for docker in (True, False):
+                    menu = CACHE['menu'](root, 'base', interface, rows=[], docker_check=lambda image: docker)
+                    self.assertEqual(len(menu), 1)
+                    self.assertEqual(menu[0]['action'], 'provision')
+                    self.assertEqual(menu[0]['status'], 'missing')
+                    self.assertIn('NOT cached', menu[0]['label'])
+                    self.assertNotIn('OS refresh', menu[0]['label'])
+            self.assertEqual((root / '.run/updates/history.json').read_bytes(), before)
+
+    def test_only_actual_sbx_tags_are_launchable(self):
+        temporary, root, history = self.fixture()
+        with temporary:
+            pinned = IMAGES['resolve'](root, 'base')['image']
+            rows = self.inventory(pinned, history[1]['image'])
+            menu = CACHE['menu'](root, 'base', rows=rows, docker_check=lambda image: True)
+            self.assertEqual([row['id'] for row in menu], ['pinned', 'b' * 32, 'update'])
+            self.assertEqual([row['action'] for row in menu], ['launch', 'launch', 'update'])
+
+    def test_backend_error_is_unknown_not_a_fake_cached_menu(self):
+        with patch.dict(CACHE['menu'].__globals__, {'inventory': Mock(side_effect=RuntimeError('Backend unavailable'))}):
+            with self.assertRaisesRegex(RuntimeError, 'Backend unavailable'): CACHE['menu'](ROOT, 'base')
+
+    def test_legacy_snapshot_is_terminal_only_but_new_refresh_supports_both(self):
+        temporary, root, history = self.fixture()
+        with temporary:
+            history[1]['agentVersions'] = {'paseo': '0.15.3'}
+            (root / '.run/updates/history.json').write_text(json.dumps({'version': 1, 'images': history}))
+            rows = self.inventory(*(row['image'] for row in history))
+            terminal = CACHE['menu'](root, 'base', 'terminal', rows=rows, docker_check=lambda image: False)
+            paseo = CACHE['menu'](root, 'base', 'paseo', rows=rows, docker_check=lambda image: False)
+            self.assertEqual(len(terminal), 4)
+            self.assertEqual([row['id'] for row in paseo], ['pinned', 'b' * 32])
+            with patch.dict(CACHE['require'].__globals__, {'inventory': lambda: rows}):
+                with self.assertRaisesRegex(RuntimeError, 'legacy OS snapshot'):
+                    CACHE['require'](root, 'base', 'a' * 32, 'paseo')
+
+    def test_run_only_cache_works_without_host_docker(self):
+        pinned = IMAGES['resolve'](ROOT, 'raw')['image']
+        rows = self.inventory(pinned)
+        menu = CACHE['menu'](ROOT, 'raw', rows=rows, docker_check=lambda image: False)
+        self.assertEqual(len(menu), 1)
+        self.assertEqual(menu[0]['action'], 'launch')
+        with patch.dict(CACHE['require'].__globals__, {'inventory': lambda: rows, 'docker_exists': Mock(side_effect=AssertionError)}):
+            self.assertEqual(CACHE['require'](ROOT, 'raw'), pinned)
+
+    def test_import_from_docker_does_not_rebuild(self):
+        tag = IMAGES['resolve'](ROOT, 'base')['image']
+        importer = Mock()
+        replacements = {'inventory': Mock(side_effect=[[], self.inventory(tag)]),
+                        'docker_exists': lambda image: True, 'import_images': importer}
+        with patch.dict(CACHE['provision'].__globals__, replacements), patch('subprocess.run', side_effect=AssertionError('No build')):
+            self.assertEqual(CACHE['provision'](ROOT, 'base'), tag)
+        importer.assert_called_once_with(ROOT, [tag])
+
+    def test_build_is_explicit_and_only_when_absent_from_docker(self):
+        tag = IMAGES['resolve'](ROOT, 'base')['image']
+        replacements = {'inventory': Mock(side_effect=[[], self.inventory(tag)]), 'docker_exists': lambda image: False}
+        with patch.dict(CACHE['provision'].__globals__, replacements), patch('subprocess.run') as process:
+            self.assertEqual(CACHE['provision'](ROOT, 'base', interface='paseo'), tag)
+        self.assertEqual(process.call_args.args[0][-3:], ['--target', 'base', '--yes'])
+
+    def test_lost_history_cannot_be_rebuilt_as_if_it_were_the_same_snapshot(self):
+        temporary, root, _ = self.fixture()
+        with temporary, patch.dict(CACHE['provision'].__globals__, {'inventory': lambda: [], 'docker_exists': lambda image: False}), \
+             patch('subprocess.run', side_effect=AssertionError('No implicit historical rebuild')):
+            with self.assertRaisesRegex(RuntimeError, 'cannot be reconstructed'):
+                CACHE['provision'](root, 'base', 'a' * 32)
+
+    def test_missing_cache_gate_precedes_session_writes_for_both_interfaces(self):
+        class Terminal(io.StringIO):
+            def isatty(self): return True
+        for interface in ('terminal', 'paseo'):
+            write = Mock(side_effect=AssertionError('No session writes'))
+            cache = {**RUNNER['main'].__globals__['CACHE'], 'require': Mock(side_effect=RuntimeError('Missing image'))}
+            with patch.dict(RUNNER['main'].__globals__, {'CACHE': cache, 'session_layout': write}), \
+                 patch('sys.argv', ['pisb-run', 'pi', str(ROOT / 'checks/paseo-project'), '--interface', interface]), \
+                 patch('sys.stdin', Terminal()), patch('sys.stdout', Terminal()), patch('sys.stderr', io.StringIO()):
+                self.assertEqual(RUNNER['main'](), 1)
+            write.assert_not_called()
+
+    def test_builder_imports_even_when_all_docker_builds_are_skipped(self):
+        temporary, root, _ = self.fixture()
+        importer = Mock(side_effect=lambda root, images, dry=False: images)
+        cache = {**BUILD['CACHE'], 'inventory': lambda: [], 'import_images': importer}
+        with temporary, patch.dict(BUILD['build'].__globals__, {'ROOT': root, 'exists': lambda tag: True,
+             'CACHE': cache, 'run': Mock(side_effect=AssertionError('No builds needed'))}), contextlib.redirect_stdout(io.StringIO()):
+            result = BUILD['build']('all')
+            expected = [IMAGES['resolve'](root, tier)['image'] for tier in ('raw', 'base', 'full')]
+            self.assertEqual(result['imports'], expected)
+            self.assertTrue(all(not needed for needed in result['build'].values()))
+            importer.assert_called_once_with(root, expected, False)
+
+    def test_builder_does_not_reimport_unaffected_cached_tiers(self):
+        temporary, root, _ = self.fixture()
+        with temporary:
+            raw = IMAGES['resolve'](root, 'raw')['image']
+            importer = Mock(side_effect=lambda root, images, dry=False: images)
+            cache = {**BUILD['CACHE'], 'inventory': lambda: self.inventory(raw), 'import_images': importer}
+            with patch.dict(BUILD['build'].__globals__, {'ROOT': root, 'exists': lambda tag: True, 'CACHE': cache}), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                result = BUILD['build']('all')
+            self.assertNotIn(raw, result['imports'])
+            self.assertEqual(len(result['imports']), 2)
+
+    def test_common_packaging_builds_three_new_tags_without_replacing_foundations(self):
+        temporary, root, _ = self.fixture()
+        execute = Mock()
+        foundations = set(BUILD['FOUNDATIONS'].values())
+        with temporary, patch.dict(BUILD['build'].__globals__, {'ROOT': root, 'exists': lambda tag: tag in foundations,
+             'run': execute, 'CACHE': {'inventory': Mock(side_effect=AssertionError('Build-only must not query sbx'))}}), \
+             contextlib.redirect_stdout(io.StringIO()):
+            result = BUILD['build']('all', build_only=True)
+            commands = [call.args[0] for call in execute.call_args_list]
+            self.assertEqual(len(commands), 3)
+            for command in commands:
+                self.assertIn(str(root / 'layers/paseo'), command)
+                self.assertIn('PASEO_FOUNDATION=' + BUILD['FOUNDATIONS']['raw'], command)
+                self.assertNotIn(command[command.index('-t') + 1], foundations)
+            self.assertEqual(result['imports'], [])
+
+    def test_full_build_target_is_complete_full_not_document_intermediate(self):
+        temporary, root, _ = self.fixture()
+        with temporary, patch.dict(BUILD['build'].__globals__, {'ROOT': root, 'exists': lambda tag: True}), \
+             contextlib.redirect_stdout(io.StringIO()):
+            result = BUILD['build']('full', build_only=True)
+            self.assertEqual(result['selected'], [IMAGES['resolve'](root, 'full')['image']])
+            self.assertTrue(result['selected'][0].endswith(':browser-v4'))
+
+    def test_full_can_reuse_its_existing_foundation_without_rebuilding_intermediates(self):
+        temporary, root, _ = self.fixture()
+        available = {BUILD['FOUNDATIONS']['raw'], BUILD['FOUNDATIONS']['browser']}
+        execute = Mock()
+        with temporary, patch.dict(BUILD['build'].__globals__, {'ROOT': root, 'exists': lambda tag: tag in available,
+             'run': execute, 'stage_base': Mock(side_effect=AssertionError('Do not rebuild existing FULL ancestors')),
+             'stage_full': Mock(side_effect=AssertionError('Do not rebuild existing FULL ancestors'))}), \
+             contextlib.redirect_stdout(io.StringIO()):
+            BUILD['build']('full', build_only=True)
+        self.assertEqual(execute.call_count, 1)
+        self.assertIn('BASE_IMAGE=' + BUILD['FOUNDATIONS']['browser'], execute.call_args.args[0])
+
+    def test_common_recipe_never_autostarts_paseo(self):
+        recipe = (ROOT / 'layers/paseo/Dockerfile').read_text()
+        self.assertIn('AS paseo-dependencies', recipe)
+        self.assertIn('COPY --link --from=paseo-dependencies', recipe)
+        self.assertIn('npm ci --ignore-scripts', recipe)
+        self.assertNotIn('daemon run', recipe)
+        self.assertNotIn('ENTRYPOINT', recipe)
+
+
+if __name__ == '__main__': unittest.main()

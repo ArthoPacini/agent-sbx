@@ -5,16 +5,20 @@
 - **Agent:** Pi or native Claude Code, distinct processes/UIs. Native Claude is not a Pi provider.
 - **Pi provider:** CommandCode GOAT, OpenRouter, existing OpenAI Codex LEGACY subscription; switch inside Pi with /model without restarting/logging in.
 - **Toolset:** RAW -> BASE -> FULL are built cumulative images. Each tier supports BOTH agents and every Pi provider. FULL includes docs/data/OCR/media, plus Playwright/Chromium, not LibreOffice/TeX/cloud/large ASR models. See layers/README.md.
+- **Interface:** terminal by default, or experimental direct-local Paseo for Pi. Paseo0.15.3 is installed in every current tier but only started/published when selected; the image is identical across interfaces.
+- **Availability:** saved verification history is not cache inventory. The picker queries sbx, hides deleted refreshes, and offers explicit confirmed import/build recovery. Every launcher rechecks before session writes. See IMAGES.md.
 - Default remains **Pi + CommandCode GOAT + basic tools**.
 - Every launch is new local UUID + --rm, 10 CPUs/24 GiB by default. Only intended project files shared at their original absolute path; guest state discarded.
 
 ## One physical image per tier (three total)
 
-Current registry layers/tiers.json: raw local/agent-sbx-raw:agents-v1, base local/agent-sbx-base:tools-v2 (default), full local/agent-sbx-full:browser-v3. Model/agent binaries and auth are identical across tiers. The following original shared image is now the RAW foundation, not the added-utilities base:
+Current registry layers/tiers.json: raw local/agent-sbx-raw:agents-v2, base local/agent-sbx-base:tools-v3 (default), full local/agent-sbx-full:browser-v4. Model/agent binaries and auth are identical across tiers. The final tags package preserved tool foundations plus one shared linked Paseo dependency layer; toolsets are cumulative in content, without rebuilding a new literal FROM chain.
+
+Docker and sbx stores are independent. Skipping a Docker rebuild must not skip a missing sbx import. `--build-only` intentionally leaves sbx unchanged; historical snapshots are restored exactly, never reconstructed/relabelled from audit metadata. The following original shared image is historical foundation provenance:
 
 `docker.io/local/agent-sbx-base:pi-1.4.0-claude-2.1.317`
 
-Image content ID: `sha256:8fe6356de6404564df79d9a4a9964b4d662dc7ad32edb9c7df1b7699868d8b0b`, same as the tested candidate. Contains Pi1.4.0, CommandCode extension0.7.3, native Claude2.1.317, basic CLI tools, private Docker/Compose, non-root agent UID1000. All production Pi providers and native Claude use it.
+Image content ID: `sha256:8fe6356de6404564df79d9a4a9964b4d662dc7ad32edb9c7df1b7699868d8b0b`, same as the tested candidate. Contains Pi1.4.0, CommandCode extension0.7.3, native Claude2.1.317, basic CLI tools, private Docker/Compose, non-root agent UID1000. At that original verification stage, all Pi providers and native Claude used it; current runtime tags are selected from the registry above.
 
 ```text
 agent-sbx-raw (VERIFIED agents/private-Docker foundation)

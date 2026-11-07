@@ -54,7 +54,7 @@ If a secret removal fails, the installer keeps the app files and public IDs so y
 
 This removes only exact image tags from `layers/tiers.json` and verified update history. It never runs Docker or sbx prune. Images used by running sandboxes may fail to remove; the failure is reported.
 
-Optional Paseo child images are not in this allowlist and are preserved. See [PASEO.md](PASEO.md#removal) before removing an exact optional tag manually.
+Current tier images include Paseo and are covered by this allowlist. Older standalone Paseo overlays and tool-foundation tags are unlisted and preserved. See [PASEO.md](PASEO.md#removal) before removing exact legacy tags manually. Removing sbx images does not delete Docker builds or saved history; the launcher checks actual availability as described in [IMAGES.md](IMAGES.md).
 
 ## Project sessions
 

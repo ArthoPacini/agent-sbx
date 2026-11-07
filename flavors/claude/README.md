@@ -8,7 +8,7 @@ pisb --agent claude --model opus --effort low
 pisb --agent claude -- --permission-mode plan
 ```
 
-Same physical image as all Pi profiles: `docker.io/local/agent-sbx-base:pi-1.4.0-claude-2.1.317`. Default native model sonnet/effort low; actual Sonnet5.5 reply and one harmless MCP tool round trip passed. 10 CPUs/24 GiB, fresh UUID/--rm. No native Codex CLI or per-provider image.
+Original shared foundation: `docker.io/local/agent-sbx-base:pi-1.4.0-claude-2.1.317`. Current tier images remain shared with Pi and now bundle inactive Paseo; native Claude still uses its terminal entrypoint. Live cache/recovery details: ../../IMAGES.md. Default native model sonnet/effort low; actual Sonnet5.5 reply and one harmless MCP tool round trip passed. 10 CPUs/24 GiB, fresh UUID/--rm. No native Codex CLI or per-provider image.
 
 Descriptor NAME is native-claude (not built-in claude): using exact built-in name caused command dispatch to skip the custom guarded entrypoint. Flavour directory and user selector remain claude. Native CLAUDE.md environment + existing project instructions both proved loaded without tool reads; shared project file hash unchanged.
 

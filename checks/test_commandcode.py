@@ -47,7 +47,7 @@ class CommandCodeTests(unittest.TestCase):
         self.assertEqual(entrypoint[:2],['bash','-c'])
         self.assertIn('codex-bootstrap.mjs && exec pi --extension /opt/pi-commandcode/index.ts',entrypoint[2])
         self.assertNotIn('--api-key',entrypoint[2])
-        self.assertEqual(spec['sandbox']['image'], 'docker.io/local/agent-sbx-base:tools-v2')
+        self.assertEqual(spec['sandbox']['image'], 'docker.io/local/agent-sbx-base:tools-v3')
         self.assertNotIn('resources', spec['sandbox'])
         self.assertNotIn('environment', spec)
         self.assertNotIn('volumes', spec)

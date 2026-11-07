@@ -1,0 +1,95 @@
+# Images, real cache status, and recovery
+
+There are three different things:
+
+1. **Catalog/history** — declared pinned tags and records of earlier verified OS
+   refreshes. A record does not mean its image still exists.
+2. **Docker image store** — build outputs visible with `docker image ls`.
+3. **sbx image cache** — launchable images visible with `sbx template ls`.
+
+Deleting sbx templates does not delete Docker images or saved history. This is
+why missing images can often be restored without rebuilding/downloading them.
+
+## Launcher behavior
+
+Step 6 of `pisbl` reads live sbx inventory for the selected tier:
+
+- **Pinned — cached in sbx**: launch the exact cached image.
+- **Pinned — NOT cached; import from Docker**: ask permission, then export/import.
+- **Pinned — NOT cached; build + import**: ask permission before a potentially
+  network-heavy build/download/import.
+- **OS refresh — cached in sbx**: shown only if that exact saved tag is currently
+  present, not merely because history says it was once verified/imported.
+- **NEW apt refresh**: offered only when the pinned parent is present in sbx and
+  Docker. Explicit confirmation still applies; old images remain untouched.
+
+With an empty sbx cache, step 6 shows **zero available** and only the pinned
+recovery action. It does not display deleted refreshes as cached or silently
+repopulate the cache. Backend/login failures are reported as unknown/error, not
+misrepresented as cached or empty.
+
+Terminal and Paseo use the same current tier images. Paseo is installed but only
+started/published when selected. Legacy refreshes without Paseo are terminal-only;
+new refreshes inherit the bundled binary and record its version.
+
+Availability is checked again immediately before launch, for **both** interfaces,
+before creating session directories. If the cache changes after the picker was
+shown, the launcher fails with a recovery command rather than invoking a broken
+sbx run. `--pull never` stays in place; these local images are not registry
+publications. `--pull missing` is not a substitute for importing them.
+
+## Explicit build/import commands
+
+Installed commands:
+
+```sh
+pisb-build --target base --dry-run
+pisb-build --target base --yes
+pisb-build --target all --yes
+```
+
+From a source/Stow checkout, use `python3 bin/pisb-build` instead.
+`--target full` means the complete FULL runtime, including browser and Paseo.
+`--target browser` remains an alias for FULL. `--target paseo --tier T` is a
+compatibility alias for building the shared tier, not a separate image.
+
+Existing Docker builds are skipped, **but missing sbx images are still imported**.
+This works after deleting sbx templates even when every Docker image already
+exists. Only selected missing/newly rebuilt tags are imported; unrelated images
+and sandboxes are not removed.
+
+To prepare Docker images while deliberately leaving sbx unchanged:
+
+```sh
+pisb-build --target all --build-only --yes
+```
+
+To import an exact Docker image without any build:
+
+```sh
+pisb-build --import-only --tier base --yes
+pisb-build --import-only --tier base --image-version <saved-refresh-id> --yes
+```
+
+A historical image missing from both stores cannot be reproduced merely from a
+verification record. Restore its exact archive/image yourself, or select pinned
+or a new OS refresh. The launcher never silently rebuilds today's packages and
+labels them as an old verified image.
+
+`--dry-run` performs no build/import/launch. Interactive launcher dry runs can
+query local inventory; `pisbl --plan` only describes a command and does not claim
+cache availability. No host software installation, provider login, pruning,
+secret access, or global policy change is performed by recovery.
+
+## Current runtime tags
+
+| Tier | Tag | Logical size |
+| --- | --- | --- |
+| RAW | `docker.io/local/agent-sbx-raw:agents-v2` | 4.72 GB |
+| BASE | `docker.io/local/agent-sbx-base:tools-v3` | 5.20 GB |
+| FULL | `docker.io/local/agent-sbx-full:browser-v4` | 9.64 GB |
+
+The three runtime images share a linked Paseo dependency layer. Older foundation
+images and historical tags are preserved, not overwritten or pruned. Logical
+image sizes should not be summed as if every layer were physically duplicated.
+See [PASEO.md](PASEO.md) for the npm lock and known dependency advisories.

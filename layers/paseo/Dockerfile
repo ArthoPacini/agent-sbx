@@ -1,13 +1,19 @@
 # syntax=docker/dockerfile:1
-# Explicit opt-in layer. No auth, lifecycle scripts, model downloads, or host install.
+# Shared runtime packaging: Paseo is present in every current tier, never autostarted.
+# One dependency stage/layer is reused across RAW/BASE/FULL. No auth or model downloads.
+ARG PASEO_FOUNDATION=docker.io/local/agent-sbx-raw:agents-v1
 ARG BASE_IMAGE=docker.io/local/agent-sbx-base:tools-v2
-FROM ${BASE_IMAGE}
+FROM ${PASEO_FOUNDATION} AS paseo-dependencies
 USER root
 WORKDIR /opt/pisb-paseo
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --omit=dev --no-audit --no-fund \
-    && ln -s /opt/pisb-paseo/node_modules/.bin/paseo /usr/local/bin/paseo \
     && npm cache clean --force
+
+FROM ${BASE_IMAGE}
+USER root
+COPY --link --from=paseo-dependencies /opt/pisb-paseo /opt/pisb-paseo
+RUN ln -s /opt/pisb-paseo/node_modules/.bin/paseo /usr/local/bin/paseo
 USER agent
 WORKDIR /home/agent
 RUN paseo --version \

@@ -12,6 +12,7 @@ from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parent.parent
 PASEO = runpy.run_path(str(ROOT / 'lib/pisb_paseo.py'))
+CACHE = runpy.run_path(str(ROOT / 'lib/pisb_image_cache.py'))
 GUEST = runpy.run_path(str(ROOT / 'guest/paseo-entry.py'))
 RUNNER = runpy.run_path(str(ROOT / 'bin/pisb-run'))
 RENDERER = runpy.run_path(str(ROOT / 'bin/pisb-prepare-kit'))
@@ -27,12 +28,14 @@ class PaseoTests(unittest.TestCase):
         for field in ({'web_ui': 'maybe'}, {'project_trust': 'always'}):
             with self.assertRaises(ValueError): PASEO['options'](**field)
 
-    def test_derived_image_does_not_replace_tiers(self):
+    def test_terminal_and_paseo_share_each_declared_tier(self):
         path = ROOT / 'layers/tiers.json'; before = path.read_bytes()
         tiers = json.loads(before)
-        images = {PASEO['image'](ROOT, row['image']) for row in tiers.values()}
-        self.assertEqual(len(images), 3)
-        self.assertTrue(all(item.startswith('docker.io/local/agent-sbx-paseo:') for item in images))
+        for tier, row in tiers.items():
+            for interface in ('terminal', 'paseo'):
+                spec = RENDERER['render_spec'](ROOT, 'pi-commandcode', tier, interface=interface)
+                self.assertEqual(spec['sandbox']['image'], row['image'])
+                self.assertNotIn('agent-sbx-paseo:', row['image'])
         self.assertEqual(path.read_bytes(), before)
 
     def test_automatic_port_is_loopback_and_conflicts_fail_closed(self):
@@ -79,10 +82,10 @@ class PaseoTests(unittest.TestCase):
         self.assertNotIn('--no-session', command)
         self.assertFalse(any('paseo' in item for item in command))
 
-    def test_renderer_loads_guest_code_and_optional_image_only(self):
+    def test_renderer_switches_entrypoint_not_image(self):
         terminal = RENDERER['render_spec'](ROOT, 'pi-commandcode', 'raw')
         paseo = RENDERER['render_spec'](ROOT, 'pi-commandcode', 'raw', interface='paseo')
-        self.assertNotEqual(terminal['sandbox']['image'], paseo['sandbox']['image'])
+        self.assertEqual(terminal['sandbox']['image'], paseo['sandbox']['image'])
         self.assertEqual(paseo['sandbox']['entrypoint'][0], 'python3')
         self.assertEqual(terminal['credentials'], paseo['credentials'])
         self.assertEqual(terminal['agentInstructions'], paseo['agentInstructions'])
@@ -157,22 +160,22 @@ class PaseoTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             cache = Path(temporary) / 'nonexistent'
             with patch('subprocess.run', side_effect=AssertionError('No process in dry run')), patch('sys.stdout', new=io.StringIO()):
-                result = PASEO['build'](ROOT, 'local/test:parent', cache, dry=True)
-            self.assertTrue(result['dryRun'])
+                result = CACHE['import_images'](cache, ['local/test:parent'], dry=True)
+            self.assertEqual(result, ['local/test:parent'])
             self.assertFalse(cache.exists())
 
     def test_build_access_gate_precedes_builds_and_archive_writes(self):
         denied = Mock(side_effect=RuntimeError('Host login required'))
         with tempfile.TemporaryDirectory() as temporary:
             cache = Path(temporary) / 'nonexistent'
-            with patch.dict(PASEO['build'].__globals__, {'require_access': denied}):
+            with patch.dict(CACHE['import_images'].__globals__, {'inventory': denied, 'docker_exists': lambda image: True}):
                 with self.assertRaisesRegex(RuntimeError, 'Host login'):
-                    PASEO['build'](ROOT, 'local/test:parent', cache)
+                    CACHE['import_images'](cache, ['local/test:parent'])
             self.assertFalse(cache.exists())
 
     def test_access_gate_lists_templates_not_credentials(self):
         with patch('subprocess.run', return_value=Mock(returncode=1, stderr='TEST_ONLY_DETAIL_DO_NOT_ECHO')) as process:
-            with self.assertRaises(RuntimeError) as error: PASEO['require_access']()
+            with self.assertRaises(RuntimeError) as error: CACHE['inventory']()
         self.assertEqual(process.call_args.args[0], ['sbx', '--no-input', 'template', 'ls', '--json'])
         self.assertNotIn('TEST_ONLY_DETAIL', str(error.exception))
 
@@ -181,7 +184,7 @@ class PaseoTests(unittest.TestCase):
             def isatty(self): return True
         denied = Mock(side_effect=RuntimeError('Host login required'))
         session = Mock(side_effect=AssertionError('No session writes before preflight'))
-        replacements = {'PASEO': {**RUNNER['main'].__globals__['PASEO'], 'require_image': denied},
+        replacements = {'CACHE': {**RUNNER['main'].__globals__['CACHE'], 'require': denied},
                         'session_layout': session}
         with patch.dict(RUNNER['main'].__globals__, replacements), \
              patch.object(sys, 'argv', ['pisb-run', 'pi', str(ROOT / 'checks/base-audit-project'),
@@ -194,32 +197,34 @@ class PaseoTests(unittest.TestCase):
 
     def test_template_inventory_is_validated_without_echoing_content(self):
         with patch('subprocess.run', return_value=Mock(returncode=0, stdout='[]')):
-            self.assertEqual(PASEO['require_access'](), [])
+            self.assertEqual(CACHE['inventory'](), [])
         for body in ('TEST_ONLY_UNTRUSTED_CONTENT', '{}', '[null]'):
             with patch('subprocess.run', return_value=Mock(returncode=0, stdout=body)):
-                with self.assertRaises(RuntimeError) as error: PASEO['require_access']()
+                with self.assertRaises(RuntimeError) as error: CACHE['inventory']()
                 self.assertNotIn('TEST_ONLY_UNTRUSTED_CONTENT', str(error.exception))
 
     def test_missing_sbx_image_reports_exact_build_import_command(self):
-        parent = 'docker.io/local/agent-sbx-full:TEST'
-        with patch.dict(PASEO['require_image'].__globals__, {'require_access': lambda: []}):
+        tag = RUNNER['IMAGES']['resolve'](ROOT, 'base')['image']
+        with patch.dict(CACHE['require'].__globals__, {'inventory': lambda: []}):
             with self.assertRaises(RuntimeError) as error:
-                PASEO['require_image'](ROOT, parent, 'full', 'c' * 32)
+                CACHE['require'](ROOT, 'base')
         message = str(error.exception)
-        self.assertIn(PASEO['image'](ROOT, parent), message)
-        self.assertIn('--target paseo --tier full --image-version ' + 'c' * 32, message)
+        self.assertIn(tag, message)
+        self.assertIn('--target base', message)
         self.assertIn('separate image stores', message)
-        self.assertIn('No configuration prompts', message)
+        self.assertIn('No session directories', message)
         self.assertNotIn('--pull missing', message)
+        restore = CACHE['recovery_command'](ROOT, 'full', 'c' * 32)
+        self.assertEqual(restore[-5:], ['--import-only', '--tier', 'full', '--image-version', 'c' * 32])
 
     def test_sbx_image_match_accepts_registry_qualified_and_short_names(self):
-        parent = 'docker.io/local/agent-sbx-base:tools-v2'
-        tag = PASEO['image'](ROOT, parent)
+        tag = RUNNER['IMAGES']['resolve'](ROOT, 'base')['image']
         repository, version = tag.rsplit(':', 1)
         for repo in (repository, repository.removeprefix('docker.io/')):
-            inventory = [{'repository': repo, 'tag': version, 'id': 'TEST'}]
-            with patch.dict(PASEO['require_image'].__globals__, {'require_access': lambda: inventory}):
-                self.assertEqual(PASEO['require_image'](ROOT, parent, 'base'), tag)
+            rows = [{'repository': repo, 'tag': version, 'id': 'TEST'}]
+            with patch.dict(CACHE['require'].__globals__, {'inventory': lambda: rows}):
+                self.assertEqual(CACHE['require'](ROOT, 'base'), tag)
+                self.assertEqual(CACHE['require'](ROOT, 'base', interface='paseo'), tag)
 
 
 if __name__ == '__main__': unittest.main()

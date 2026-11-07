@@ -32,7 +32,7 @@ class LauncherTests(unittest.TestCase):
         with temp:
             choices=CATALOG['choices'](root,'base')
             self.assertEqual(len(choices),1);self.assertEqual(choices[0]['id'],'pinned')
-            self.assertEqual(choices[0]['image'],'docker.io/local/agent-sbx-base:tools-v2')
+            self.assertEqual(choices[0]['image'],'docker.io/local/agent-sbx-base:tools-v3')
 
     def test_only_verified_loaded_same_tier_local_versions_are_offered(self):
         temp,root=self.fake_root()

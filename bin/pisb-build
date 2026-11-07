@@ -23,8 +23,13 @@ from urllib.request import Request, urlopen
 ROOT=Path(__file__).resolve().parent.parent
 PATHS=runpy.run_path(str(ROOT/'lib/pisb_paths.py'))
 IMAGES=runpy.run_path(str(ROOT/'lib/pisb_images.py'))
-PASEO=runpy.run_path(str(ROOT/'lib/pisb_paseo.py'))
-TARGETS=('raw','base','full','browser')
+CACHE=runpy.run_path(str(ROOT/'lib/pisb_image_cache.py'))
+TARGETS=('raw','base','full')
+# Preserve the original tool foundations; current runtime tags bundle Paseo on top.
+FOUNDATIONS={'raw':'docker.io/local/agent-sbx-raw:agents-v1',
+             'base':'docker.io/local/agent-sbx-base:tools-v2',
+             'full':'docker.io/local/agent-sbx-full:tools-v2',
+             'browser':'docker.io/local/agent-sbx-full:browser-v3'}
 
 
 def paths():
@@ -34,7 +39,7 @@ def paths():
 
 
 def exists(tag):
-    return subprocess.run(['docker','image','inspect',tag],capture_output=True).returncode==0
+    return subprocess.run(['docker','image','inspect','--format','{{.Id}}',tag],capture_output=True).returncode==0
 
 
 def run(command,dry=False,log=None):
@@ -106,19 +111,20 @@ def stage_claude(folder,dry=False):
     (folder/'Dockerfile').write_bytes((ROOT/'flavors/base/Dockerfile').read_bytes())
 
 
-def build(target,dry=False,force=False):
-    tags=paths();raw=tags['raw'];base=tags['base'];full='docker.io/local/agent-sbx-full:tools-v2';browser=tags['full']
+def build(target,dry=False,force=False,build_only=False):
+    target='full' if target=='browser' else target
+    if target not in {'all',*TARGETS}:raise ValueError('Unknown build target')
+    tags=paths();wanted=set(TARGETS) if target=='all' else {target}
+    needed={tier:(force or not exists(tags[tier])) for tier in wanted}
+    raw=FOUNDATIONS['raw'];base=FOUNDATIONS['base'];full=FOUNDATIONS['full'];browser=FOUNDATIONS['browser']
     work=PATHS['paths'](ROOT).cache/'builds/provision';log=work/'build.log'
-    if not dry:work.mkdir(parents=True,exist_ok=True)
-    wanted={'raw','base','full','browser'} if target=='all' else {target}
-    raw_needed=('raw' in wanted or bool(wanted & {'base','full','browser'})) and (not exists(raw) or (force and target in {'raw','all'}))
-    base_needed=bool(wanted & {'base','full','browser'}) and (not exists(base) or (force and target in {'base','all'}))
-    full_needed=bool(wanted & {'full','browser'}) and (not exists(full) or (force and target in {'full','all'}))
-    browser_needed='browser' in wanted and (not exists(browser) or (force and target in {'browser','all'}))
-    if not raw_needed:print('exists '+raw+' (skip)',flush=True)
-    if not base_needed:print('exists '+base+' (skip)',flush=True)
-    if not full_needed:print('exists '+full+' (skip)',flush=True)
-    if not browser_needed:print('exists '+browser+' (skip)',flush=True)
+    if not dry:
+        if not build_only:CACHE['inventory']()  # fail before downloads when backend/login is unavailable
+        work.mkdir(parents=True,exist_ok=True)
+    raw_needed=any(needed.values()) and (not exists(raw) or (force and target in {'raw','all'}))
+    browser_needed=needed.get('full',False) and (not exists(browser) or force)
+    full_needed=browser_needed and (not exists(full) or force)
+    base_needed=(needed.get('base',False) or full_needed) and (not exists(base) or (force and target in {'base','all'}))
     if raw_needed:
         stage_claude(work/'claude',dry)
         raw_lock=json.loads((ROOT/'layers/raw-lock.json').read_text())
@@ -127,26 +133,41 @@ def build(target,dry=False,force=False):
         run(['docker','build','--platform','linux/arm64','--pull=false','--progress=plain','-f',str(work/'claude/Dockerfile'),'-t',raw,'--build-arg','BASE_IMAGE=docker.io/local/pisb-build/pi-commandcode:dev',str(work/'claude')],dry,log)
     if base_needed:
         stage_base(work/'base',dry)
-        run(['docker','build','--platform','linux/arm64','--progress=plain','-f',str(work/'base/Dockerfile'),'-t',base,'--build-arg','RAW_IMAGE='+raw,str(work/'base')],dry,log)
+        run(['docker','build','--platform','linux/arm64','--pull=false','--progress=plain','-f',str(work/'base/Dockerfile'),'-t',base,'--build-arg','RAW_IMAGE='+raw,str(work/'base')],dry,log)
     if full_needed:
         stage_full(work/'full',dry)
-        run(['docker','build','--platform','linux/arm64','--progress=plain','-f',str(work/'full/Dockerfile'),'-t',full,'--build-arg','BASE_IMAGE='+base,str(work/'full')],dry,log)
+        run(['docker','build','--platform','linux/arm64','--pull=false','--progress=plain','-f',str(work/'full/Dockerfile'),'-t',full,'--build-arg','BASE_IMAGE='+base,str(work/'full')],dry,log)
     if browser_needed:
-        run(['docker','build','--platform','linux/arm64','--progress=plain','-f',str(ROOT/'layers/browser/Dockerfile'),'-t',browser,'--build-arg','FULL_IMAGE='+full,str(ROOT/'layers/browser')],dry,log)
-    if not dry and any((raw_needed,base_needed,full_needed,browser_needed)):
-        archive=work/'images.tar'
-        available=[tag for tag in (raw,base,full,browser) if exists(tag)]
-        if not available:raise RuntimeError('No built image is available to import')
-        run(['docker','image','save','-o',str(archive),*available],False,log)
-        run(['sbx','template','load',str(archive)],False,log)
-    return {'tags':{'raw':raw,'base':base,'full':full,'browser':browser},'target':target,'dryRun':dry,'force':force,
-            'build':{'raw':raw_needed,'base':base_needed,'full':full_needed,'browser':browser_needed}}
+        run(['docker','build','--platform','linux/arm64','--pull=false','--progress=plain','-f',str(ROOT/'layers/browser/Dockerfile'),'-t',browser,'--build-arg','FULL_IMAGE='+full,str(ROOT/'layers/browser')],dry,log)
+    for tier in TARGETS:
+        if tier not in wanted:continue
+        if needed[tier]:
+            parent=FOUNDATIONS['browser' if tier=='full' else tier]
+            print('Bundling Paseo in '+tier+' (installed, NOT started; dependency advisories: PASEO.md).',flush=True)
+            run(['docker','build','--platform','linux/arm64','--pull=false','--progress=plain',
+                 '--build-arg','PASEO_FOUNDATION='+raw,'--build-arg','BASE_IMAGE='+parent,
+                 '-t',tags[tier],str(ROOT/'layers/paseo')],dry,log)
+        else:
+            note='build-only; sbx untouched' if build_only else ('dry-run; imports planned, sbx not queried' if dry else 'skip build; check sbx cache')
+            print('Docker image exists: '+tags[tier]+' ('+note+')',flush=True)
+    requested=[tags[tier] for tier in TARGETS if tier in wanted]
+    imported=[]
+    if not build_only:
+        actual=[] if dry else CACHE['inventory']()
+        missing=[tag for tier in TARGETS if tier in wanted
+                 for tag in [tags[tier]] if needed[tier] or not CACHE['contains'](tag,actual)]
+        # Crucially: re-import after sbx cache deletion even when Docker builds were skipped.
+        imported=CACHE['import_images'](ROOT,missing,dry)
+    return {'tags':tags,'target':target,'dryRun':dry,'force':force,'buildOnly':build_only,'sbxCacheChecked':not dry and not build_only,
+            'build':{tier:needed.get(tier,False) for tier in TARGETS},'selected':requested,'imports':imported}
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--target',choices=['all','raw','base','full','browser','paseo'],default='all')
-    parser.add_argument('--tier',choices=['raw','base','full'],default='base',help='parent tier for optional Paseo layer')
-    parser.add_argument('--image-version',default='pinned',help='parent cached OS-refresh ID for Paseo')
+    parser.add_argument('--tier',choices=['raw','base','full'],default='base',help='tier for --import-only or legacy --target paseo alias')
+    parser.add_argument('--image-version',default='pinned',help='saved version for --import-only; never silently rebuilt')
+    parser.add_argument('--import-only',action='store_true',help='import selected --tier/--image-version from Docker without building')
+    parser.add_argument('--build-only',action='store_true',help='build Docker images only; leave sbx cache unchanged')
     parser.add_argument('--dry-run',action='store_true')
     parser.add_argument('--force',action='store_true')
     parser.add_argument('--yes',action='store_true')
@@ -154,22 +175,25 @@ def main():
     try:
         if platform.machine() not in {'arm64','aarch64'}:raise ValueError('this build lock is linux/arm64 only')
         if not shutil.which('docker'):raise ValueError('docker is required for image builds')
-        if not shutil.which('sbx'):raise ValueError('sbx is required for image import')
-        if args.target == 'paseo':
-            parent=IMAGES['resolve'](ROOT,args.tier,args.image_version)['image']
-            if not args.dry_run and not exists(parent):
-                raise ValueError('Build the selected parent tier first; optional Paseo never replaces it')
+        if not args.build_only and not shutil.which('sbx'):raise ValueError('sbx is required for image import')
+        if args.build_only and args.import_only:raise ValueError('Choose --build-only OR --import-only')
+        if args.target=='paseo':
+            print('Paseo is now bundled in every tier; --target paseo aliases the selected --tier.',flush=True)
+            args.target=args.tier
+        if args.import_only:
+            image=IMAGES['resolve'](ROOT,args.tier,args.image_version)['image']
             if not args.dry_run and not args.yes:
-                if not sys.stdin.isatty() or input('Build/import optional Paseo image (known dependency advisories; see PASEO.md)? [y/N] ').lower()!='y':return 0
-            result=PASEO['build'](ROOT,parent,PATHS['paths'](ROOT).cache,args.dry_run,args.force)
-            print(json.dumps(result,indent=2));return 0
+                if not sys.stdin.isatty() or input('Import exact image from Docker into sbx (no build/network download)? [y/N] ').lower()!='y':return 0
+            CACHE['import_images'](ROOT,[image],args.dry_run);return 0
+        if args.image_version!='pinned':
+            raise ValueError('Historical snapshots can only be restored with --import-only; choose pinned for a new build')
         print(json.dumps({'target':args.target,'dryRun':args.dry_run,'force':args.force,
           'note':'network-heavy build from official Pi image, public binaries, npm, Rust htmlq; no credentials/models'},indent=2))
         if args.dry_run:
-            build(args.target,True,args.force);return 0
+            build(args.target,True,args.force,args.build_only);return 0
         if not args.yes:
-            if not sys.stdin.isatty() or input('Build/import images? [y/N] ').lower()!='y':return 0
-        result=build(args.target,False,args.force);print(json.dumps(result,indent=2));return 0
+            if not sys.stdin.isatty() or input('Build/import tier images (Paseo included; dependency advisories in PASEO.md)? [y/N] ').lower()!='y':return 0
+        result=build(args.target,False,args.force,args.build_only);print(json.dumps(result,indent=2));return 0
     except (OSError,ValueError,RuntimeError,subprocess.SubprocessError,KeyError,tarfile.TarError,zipfile.BadZipFile) as exc:
         print('pisb-build: '+str(exc),file=sys.stderr);return 1
 

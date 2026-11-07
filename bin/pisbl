@@ -14,6 +14,7 @@ IMAGES=runpy.run_path(str(ROOT/'lib/pisb_images.py'))
 SESSIONS=runpy.run_path(str(ROOT/'lib/pisb_sessions.py'))
 PROFILES=runpy.run_path(str(ROOT/'lib/pisb_profiles.py'))
 PASEO=runpy.run_path(str(ROOT/'lib/pisb_paseo.py'))
+CACHE=runpy.run_path(str(ROOT/'lib/pisb_image_cache.py'))
 AGENTS=[('commandcode','Pi + CommandCode GOAT'),('openrouter','Pi + OpenRouter'),
         ('codex','Pi + OpenAI Codex legacy subscription'),('claude','Native Claude Code subscription')]
 TIERS=[('raw','RAW - agents/private Docker foundation'),('base','BASE - small coding utilities (default)'),
@@ -114,20 +115,17 @@ def choose(screen,root,workspace,defaults):
             if answer=='back':step=3;continue
             instruction_index=answer;step=5
         else:
-            tier=TIERS[tier_index][0];cached=IMAGES['choices'](root,tier)
-            pinned_label = ('Pinned parent + prebuilt Paseo child (cache checked at launch)' if interface=='paseo'
-                            else 'Pinned cached image - no network/update')
-            labels=[pinned_label]+[
-                'Cached OS refresh '+str(row.get('created',''))+' - '+row['id'][:8] for row in cached[1:]]
-            if interface=='terminal':labels.append('NEW apt-refresh image - keeps agent pins; NO kernel/host update')
-            answer=draw_menu(screen,6,6,'Cached image or explicit OS refresh',labels,0,footer)
+            tier=TIERS[tier_index][0];images=CACHE['menu'](root,tier,interface)
+            labels=[row['label'] for row in images]
+            available=sum(row['status']=='cached' for row in images)
+            answer=draw_menu(screen,6,6,'Image — '+str(available)+' available in sbx',labels,0,footer)
             if answer is None:return None
             if answer=='back':step=4;continue
-            version='update' if answer==len(cached) else cached[answer]['id']
+            chosen=images[answer]
             instruction=instruction_profiles[instruction_index][0]
             return {'tier':tier,'profile':AGENTS[agent_index][0],'session':session_choice[0],
-                    'resume':session_choice[1],'instruction_profile':instruction,'image_version':version,
-                    'interface':interface}
+                    'resume':session_choice[1],'instruction_profile':instruction,'image_version':chosen['id'],
+                    'interface':interface,'image_action':chosen['action']}
 
 
 def main():
@@ -172,6 +170,25 @@ def main():
             if selected.get('manage'):
                 result=subprocess.run([sys.executable,str(ROOT/'bin/pisb-sessions'),'list',str(workspace),'--agent',selected['agent']])
                 return result.returncode
+        paseo=None
+        if any(value is not None for value in (args.paseo_port,args.paseo_web_ui,args.paseo_project_trust)):
+            paseo=PASEO['options'](args.paseo_port or 'auto',args.paseo_web_ui or 'on',args.paseo_project_trust or 'ignore')
+        # Validate the request before any import/build confirmation or action.
+        launch_command(ROOT,workspace,selected['tier'],selected['profile'],
+            'pinned' if selected['image_version']=='update' else selected['image_version'],native,
+            selected.get('session','persistent'),selected.get('instruction_profile','none'),selected.get('resume',False),
+            selected.get('interface','terminal'),paseo)
+        if selected.get('instruction_profile','none')!='none':PROFILES['read'](ROOT,selected['instruction_profile'])
+        if selected.get('image_action')=='provision':
+            image=IMAGES['resolve'](ROOT,selected['tier'],selected['image_version'])['image']
+            print(json.dumps({'action':'import-or-build','image':image,'selection':selected,
+                              'sandboxStarted':False,'updated':False},indent=2))
+            if args.dry_run:
+                print('Plan only: no import/build/launch.');return 0
+            if input('Image NOT cached in sbx. Import from Docker, or build/download (possibly GB) if absent there? [y/N] ').strip().lower()!='y':
+                print('Cancelled; no import/build/launch.');return 0
+            CACHE['provision'](ROOT,selected['tier'],selected['image_version'],selected.get('interface','terminal'))
+            selected['image_action']='launch'
         if selected['image_version']=='update':
             updater=runpy.run_path(str(ROOT/'bin/pisb-update-image'))
             print(json.dumps(updater['update_plan'](ROOT,selected['tier']),indent=2))
@@ -180,9 +197,6 @@ def main():
             if input('Build/test/cache NEW image (minutes/GB), retaining old images? [y/N] ').lower()!='y':
                 print('Cancelled; no build/launch.');return 0
             selected['image_version']=updater['refresh'](ROOT,selected['tier'])['id']
-        paseo=None
-        if any(value is not None for value in (args.paseo_port,args.paseo_web_ui,args.paseo_project_trust)):
-            paseo=PASEO['options'](args.paseo_port or 'auto',args.paseo_web_ui or 'on',args.paseo_project_trust or 'ignore')
         command=launch_command(ROOT,workspace,selected['tier'],selected['profile'],selected['image_version'],native,
             selected.get('session','persistent'),selected.get('instruction_profile','none'),selected.get('resume',False),
             selected.get('interface','terminal'),paseo)
@@ -192,7 +206,7 @@ def main():
         os.execv(command[0],command)
     except KeyboardInterrupt:print('\nCancelled; no new launch requested.');return 130
     except (OSError,ValueError,RuntimeError,curses.error,subprocess.SubprocessError) as exc:
-        print('pisbl: '+str(exc)+'. Existing cached images are retained.',file=sys.stderr);return 1
+        print('pisbl: '+str(exc)+'. No images were deleted.',file=sys.stderr);return 1
 
 
 if __name__=='__main__':

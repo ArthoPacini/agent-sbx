@@ -2,7 +2,7 @@
 
 Current images/guidance are selected via raw/base/full registry layers/tiers.json; both agents work in each tier. Base is default; FULL now includes docs/data/OCR/media. The original foundation history below remains provenance. See ../../layers/README.md.
 
-This Pi profile uses the VERIFIED SHARED Pi+Claude base: tools, pinned CC extension, native OpenRouter/OpenAI legacy providers and Claude Code binary. Bare pisb defaults to CommandCode, --provider openrouter and pisb-tools select OpenRouter, and pisb-commandcode remains a GOAT shortcut. All Pi profiles and --agent claude use the same cached image docker.io/local/agent-sbx-base:pi-1.4.0-claude-2.1.317.
+This Pi profile uses the VERIFIED SHARED Pi+Claude base: tools, pinned CC extension, native OpenRouter/OpenAI legacy providers and Claude Code binary. Bare pisb defaults to CommandCode, --provider openrouter and pisb-tools select OpenRouter, and pisb-commandcode remains a GOAT shortcut. The original shared foundation was docker.io/local/agent-sbx-base:pi-1.4.0-claude-2.1.317. Current versioned tiers bundle Paseo and use live sbx availability checks; terminal/Paseo share a tier image. See ../../IMAGES.md.
 
 ## Use now, from your project folder
 
@@ -21,7 +21,7 @@ Edit defaults.json: provider chooses bare pisb's default; commandcode_model, mod
 - Public `pi-commandcode-provider@0.7.3` artifact passed registry SHA-512 integrity verification; all 22 source files matched the reviewed host package.
 - Image contains only provider index/src/package metadata/license, not credentials, host Pi configuration, development auth helpers, npm scripts or duplicate Pi runtimes.
 - Built/imported `docker.io/local/agent-sbx-pi-commandcode:dev`, based on unchanged tools parent c96a7521d53c.
-- All 125 current unit tests pass. Pi 1.4.0 extension loading/public model discovery passed (95 models, including DeepSeek V4 Flash).
+- At this historical verification stage, 125 unit tests passed. Pi 1.4.0 extension loading/public model discovery passed (95 models, including DeepSeek V4 Flash).
 - The user privately registered the GOAT key through sbx custom-secret storage; the assistant never read it.
 - Two REAL authenticated Pi CLI tests passed in separate disposable 10-CPU/24-GiB guests:
   1. Reply exactly `GOAT sandbox OK`, no tools.

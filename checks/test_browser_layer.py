@@ -17,7 +17,7 @@ class BrowserLayerTests(unittest.TestCase):
             for tier in ('raw','base','full'):
                 spec=RENDERER['render_spec'](ROOT,flavor,tier)
                 self.assertEqual('pisb-browser' in spec['agentInstructions']['content'],tier=='full')
-                if tier=='full':self.assertEqual(spec['sandbox']['image'],'docker.io/local/agent-sbx-full:browser-v3')
+                if tier=='full':self.assertEqual(spec['sandbox']['image'],'docker.io/local/agent-sbx-full:browser-v4')
 
     def test_proxy_options_do_not_leak_credentials_into_server_url(self):
         with patch.dict(os.environ,{'HTTPS_PROXY':'http://fake-user:FAKE_PASSWORD@127.0.0.1:3128','NO_PROXY':'localhost,127.0.0.1'},clear=True):
@@ -53,8 +53,8 @@ class BrowserLayerTests(unittest.TestCase):
             self.assertIn(name+'() {',module)
             self.assertIn('pisb-run" '+handler+' "$@"',module)
         rawbase=json.loads((ROOT/'layers/tiers.json').read_text())
-        self.assertEqual(rawbase['raw']['image'],'docker.io/local/agent-sbx-raw:agents-v1')
-        self.assertEqual(rawbase['base']['image'],'docker.io/local/agent-sbx-base:tools-v2')
+        self.assertEqual(rawbase['raw']['image'],'docker.io/local/agent-sbx-raw:agents-v2')
+        self.assertEqual(rawbase['base']['image'],'docker.io/local/agent-sbx-base:tools-v3')
 
 
 if __name__=='__main__':unittest.main()
