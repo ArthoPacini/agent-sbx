@@ -45,8 +45,20 @@ class CommandCodeTests(unittest.TestCase):
         spec = RENDERER['render_spec'](ROOT, 'pi-commandcode')
         entrypoint=spec['sandbox']['entrypoint']
         self.assertEqual(entrypoint[:2],['bash','-c'])
-        self.assertIn('codex-bootstrap.mjs && exec pi',entrypoint[2])
+        self.assertIn('codex-bootstrap.mjs',entrypoint[2])
+        self.assertTrue(entrypoint[2].endswith('fi; exec pi \"$@\"'))
+        self.assertIn('COMMAND_CODE_API_KEY',entrypoint[2])
         self.assertNotIn('--extension',entrypoint[2])
+        self.assertNotIn('PISB_',entrypoint[2])
+        # Guard must be syntactically valid shell and must exec pi in both cases.
+        import subprocess as sp
+        for value in ('', 'PUBLIC_SYNTHETIC_ONLY'):
+            script=entrypoint[2].replace('codex-bootstrap.mjs','true').replace('exec pi \"$@\"','echo EXEC_PI')
+            result=sp.run(['bash','-c',script],capture_output=True,text=True,env={**__import__('os').environ,
+                           'COMMAND_CODE_API_KEY':value})
+            self.assertEqual(result.returncode,0,result.stderr)
+            self.assertIn('EXEC_PI',result.stdout)
+            self.assertEqual('missing' in result.stderr, not value)
         self.assertNotIn('--api-key',entrypoint[2])
         self.assertEqual(spec['sandbox']['image'], 'docker.io/local/agent-sbx-base:tools-v3')
         self.assertNotIn('resources', spec['sandbox'])

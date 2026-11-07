@@ -18,10 +18,20 @@ default package, so it loads for:
 ```
 
 You should not need `pi install` for CommandCode. Its commands
-(`/commandcode-status`, `/commandcode-refresh`, `/commandcode-quota`) and models
-appear without extra setup. A model can still fail if the host has no
-CommandCode secret; that is authentication, not a missing extension. Run
-`pisb auth` on the host.
+(`/commandcode-status`, `/commandcode-refresh`, `/commandcode-quota`) load without
+extra setup.
+
+**Models require a credential.** The extension registers its models only when
+`COMMAND_CODE_API_KEY` is present (or a saved Pi/OAuth login exists). Without it,
+the catalog is fetched and cached but `pi --list-models` says "No models
+available." That is authentication, not a missing or wrong extension. Store the
+key on the host with `pisb auth`; the guest entrypoint also prints a warning when
+the variable is absent.
+
+Package provenance is `patlux/pi-commandcode-provider`. The image pins **0.7.3**
+(the audited version); npm's current release is 0.8.0, which requires Provider API
+entitlement and drops the old fallback transport. Upgrading is a deliberate,
+separate change requiring a new audit, lock update, image build, and live test.
 
 ## Where packages can live
 
