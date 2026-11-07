@@ -29,18 +29,17 @@ def host_port(value):
 
 
 def configure(current):
-    """Public settings only, before a guest exists; password uses the guest TTY."""
-    print('\nPaseo direct-local setup (experimental)')
-    print('Host bind: 127.0.0.1 only. Relay: OFF. Password: required in the guest terminal.')
+    """Minimal prompt: only choices with a real trade-off.
+
+    The bundled browser UI is always enabled here because Paseo access is the
+    point of this mode; use explicit ``--paseo-web-ui off`` to disable it.
+    Launching was already authorized by selecting Paseo, so there is no
+    redundant "continue?" confirmation.
+    """
+    print('\nPaseo direct-local (experimental): 127.0.0.1 only, relay OFF, '
+          'browser UI on, password set privately in the guest.')
     port = input('Host port [auto]: ').strip() or current['port']
-    web = input('Serve bundled browser UI? [Y/n]: ').strip().lower()
-    if web not in {'', 'y', 'yes', 'n', 'no'}:
-        raise ValueError('Answer yes or no for browser UI')
     trust = input('Allow project .pi settings/extensions to execute in this guest? [y/N]: ').strip().lower()
     if trust not in {'', 'y', 'yes', 'n', 'no'}:
         raise ValueError('Answer yes or no for project trust')
-    result = options(port, 'off' if web in {'n', 'no'} else 'on', 'allow' if trust in {'y', 'yes'} else 'ignore')
-    print('Paseo server state is guest-only. Existing --sessions controls Pi transcript saving, not Paseo UI history.')
-    if input('Continue with these settings? [y/N]: ').strip().lower() not in {'y', 'yes'}:
-        raise ValueError('Paseo launch cancelled; no sandbox started')
-    return result
+    return options(port, 'on', 'allow' if trust in {'y', 'yes'} else 'ignore')

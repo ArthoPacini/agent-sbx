@@ -135,8 +135,8 @@ pisbl                         # choose Interface → Paseo
 # or: pisb --interface paseo
 ```
 
-Selecting Paseo opens terminal questions for the host port, browser UI, and
-project `.pi` trust, then an official hidden guest password prompt. The daemon
+Selecting Paseo asks only for the host port and project `.pi` trust, then an
+official hidden guest password prompt. The browser UI is always on. The daemon
 runs inside the guest, relay off, with a password-protected host port bound only
 to `127.0.0.1`. **Pi only initially.** Real model calls through Paseo remain
 untested; upstream npm dependency advisories remain. See [PASEO.md](PASEO.md) for

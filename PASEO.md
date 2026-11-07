@@ -27,12 +27,14 @@ If Docker already has the tier, recovery only exports/imports it. Otherwise it
 builds the tier, including Paseo, then imports it. There is no separate Paseo image
 to build. See [IMAGES.md](IMAGES.md).
 
-After selecting Paseo, terminal questions configure:
+After selecting Paseo, only two things are asked:
 
 - Host port: `auto` or 1024–65535.
-- Bundled browser UI: on by default.
 - Project executable `.pi` configuration/extensions: **ignore** by default.
-- Confirmation before starting the guest.
+
+The bundled browser UI is always on in this path, and there is no redundant
+"continue?" confirmation — selecting Paseo already authorized the launch. Use
+`--paseo-web-ui off` only if you deliberately want an API-only server.
 
 Or declare the public settings explicitly:
 

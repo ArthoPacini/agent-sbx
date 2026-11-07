@@ -149,11 +149,32 @@ class PaseoTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 LAUNCHER['launch_command'](ROOT, ROOT / 'checks/base-audit-project', 'base', interface='paseo', **values)
 
-    def test_configuration_is_public_and_confirmation_required(self):
-        with patch('builtins.input', side_effect=['6768', 'n', 'y', 'yes']), patch('sys.stdout', new=io.StringIO()):
+    def test_interactive_setup_only_asks_port_and_project_trust(self):
+        asked=[]
+        def answer(prompt):
+            asked.append(prompt)
+            if prompt.startswith('Host port'): return '6768'
+            if prompt.startswith('Allow project'): return 'y'
+            return ''
+        with patch('builtins.input', side_effect=answer), patch('sys.stdout', new=io.StringIO()):
             public = PASEO['configure'](PASEO['options']())
-        self.assertEqual(public, {'port': '6768', 'web_ui': 'off', 'project_trust': 'allow'})
-        with patch('builtins.input', side_effect=['', '', '', 'no']), patch('sys.stdout', new=io.StringIO()):
+        self.assertEqual(public, {'port':'6768','web_ui':'on','project_trust':'allow'})
+        self.assertEqual(len(asked), 2)
+        self.assertTrue(asked[0].startswith('Host port'))
+        self.assertTrue(asked[1].startswith('Allow project .pi'))
+        # No redundant browser-UI or "continue?" question.
+        self.assertFalse(any('browser UI?' in item or 'Continue' in item for item in asked))
+
+    def test_interactive_defaults_enable_ui_and_deny_project_trust(self):
+        with patch('builtins.input', side_effect=['', '']), patch('sys.stdout', new=io.StringIO()):
+            public = PASEO['configure'](PASEO['options']())
+        self.assertEqual(public, {'port':'auto','web_ui':'on','project_trust':'ignore'})
+
+    def test_explicit_flag_can_still_disable_the_web_ui(self):
+        self.assertEqual(PASEO['options']('auto', 'off', 'ignore')['web_ui'], 'off')
+
+    def test_invalid_project_trust_answer_still_raises(self):
+        with patch('builtins.input', side_effect=['', 'maybe']), patch('sys.stdout', new=io.StringIO()):
             with self.assertRaises(ValueError): PASEO['configure'](PASEO['options']())
 
     def test_build_dry_run_has_no_processes_or_writes(self):
