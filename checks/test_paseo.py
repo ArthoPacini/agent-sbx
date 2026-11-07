@@ -154,14 +154,14 @@ class PaseoTests(unittest.TestCase):
         def answer(prompt):
             asked.append(prompt)
             if prompt.startswith('Host port'): return '6768'
-            if prompt.startswith('Allow project'): return 'y'
+            if prompt.startswith('Load project .pi/ code'): return 'y'
             return ''
         with patch('builtins.input', side_effect=answer), patch('sys.stdout', new=io.StringIO()):
             public = PASEO['configure'](PASEO['options']())
         self.assertEqual(public, {'port':'6768','web_ui':'on','project_trust':'allow'})
         self.assertEqual(len(asked), 2)
         self.assertTrue(asked[0].startswith('Host port'))
-        self.assertTrue(asked[1].startswith('Allow project .pi'))
+        self.assertTrue(asked[1].startswith('Load project .pi/ code'))
         # No redundant browser-UI or "continue?" question.
         self.assertFalse(any('browser UI?' in item or 'Continue' in item for item in asked))
 

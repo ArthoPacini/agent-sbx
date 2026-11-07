@@ -30,7 +30,15 @@ to build. See [IMAGES.md](IMAGES.md).
 After selecting Paseo, only two things are asked:
 
 - Host port: `auto` or 1024–65535.
-- Project executable `.pi` configuration/extensions: **ignore** by default.
+- Whether to load the **project's own `.pi/` directory** (Pi's project-trust gate):
+  settings, extensions, MCP servers, skills and hooks committed in the repo. Default
+  is **no**. `AGENTS.md`/`CLAUDE.md` instructions always load either way.
+
+That second question exists because a repository can ship executable code. In
+terminal mode Pi asks the same thing interactively; Paseo cannot show Pi's prompt
+inside the daemon, so the launcher asks up front and passes `--approve` or
+`--no-approve` explicitly. Answering yes is reasonable only for projects you
+trust; it is not required to use your normal project files.
 
 The bundled browser UI is always on in this path, and there is no redundant
 "continue?" confirmation — selecting Paseo already authorized the launch. Use

@@ -39,7 +39,9 @@ def configure(current):
     print('\nPaseo direct-local (experimental): 127.0.0.1 only, relay OFF, '
           'browser UI on, password set privately in the guest.')
     port = input('Host port [auto]: ').strip() or current['port']
-    trust = input('Allow project .pi settings/extensions to execute in this guest? [y/N]: ').strip().lower()
+    print('Load this project\'s .pi/ config? That can run executable extensions,')
+    print('MCP servers, skills and hooks from the repo. AGENTS.md/CLAUDE.md always load.')
+    trust = input('Load project .pi/ code in the guest? [y/N]: ').strip().lower()
     if trust not in {'', 'y', 'yes', 'n', 'no'}:
         raise ValueError('Answer yes or no for project trust')
     return options(port, 'on', 'allow' if trust in {'y', 'yes'} else 'ignore')
