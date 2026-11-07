@@ -100,13 +100,16 @@ def sync_registry(root,data=None):
 
 def providers(root,available=None,data=None):
     layout=PATHS['paths'](root);auth=layout.auth
-    data=inventory() if (data is None and available is None) else data
     if available is not None:
+        # Explicit inventory: never query the live store from inside a status call.
+        data={'services':set(available),'custom':{}} if data is None else data
         known=set(available);unknown=False
-    elif data is None:
-        known=None;unknown=True
     else:
-        known=data['services']|set(data['custom'].values());unknown=False
+        data=inventory() if data is None else data
+        if data is None:
+            known=None;unknown=True
+        else:
+            known=data['services']|set(data['custom'].values());unknown=False
     rows=[]
     def add(identifier_name,label,setup,expected):
         if unknown:status,detail='unknown','cannot list host secret store'

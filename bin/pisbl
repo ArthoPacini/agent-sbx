@@ -197,12 +197,17 @@ def main():
             selected['image_action']='launch'
         if selected['image_version']=='update':
             updater=runpy.run_path(str(ROOT/'bin/pisb-update-image'))
-            print(json.dumps(updater['update_plan'](ROOT,selected['tier']),indent=2))
             if args.plan or args.dry_run:
+                print(json.dumps(updater['update_plan'](ROOT,selected['tier']),indent=2))
                 print('Plan only: no build/network/launch.');return 0
-            if input('Build/test/cache NEW image (minutes/GB), retaining old images? [y/N] ').lower()!='y':
-                print('Cancelled; no build/launch.');return 0
-            selected['image_version']=updater['refresh'](ROOT,selected['tier'])['id']
+            # Selecting NEW apt refresh already expressed intent; do not re-ask.
+            # The explicit --yes below records that consent for the updater, which
+            # keeps its own interactive gate on direct CLI use.
+            print('Refreshing apt in a NEW '+selected['tier'].upper()+' image (network, minutes/GB). '
+                  'Old images and app pins are kept.',flush=True)
+            row=updater['refresh'](ROOT,selected['tier'])
+            selected['image_version']=row['id']
+            print('Cached new image '+row['image']+' ('+row['id'][:12]+').',flush=True)
         command=launch_command(ROOT,workspace,selected['tier'],selected['profile'],selected['image_version'],native,
             selected.get('session','persistent'),selected.get('instruction_profile','none'),selected.get('resume',False),
             selected.get('interface','terminal'),paseo)

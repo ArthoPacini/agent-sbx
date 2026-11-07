@@ -88,6 +88,10 @@ def drive(mode):
             assert selected['resume'] is False
             assert matches[-1]['sandboxStarted'] is False
         elif mode=='recovery-decline':assert 'Cancelled; no import/build/launch.' in text
+        elif mode=='update-plan':
+            # Selecting NEW refresh in the picker must not re-ask for the same consent.
+            assert 'Refreshing apt in a NEW BASE image' in text or 'Plan only: no build/network/launch.' in text
+            assert 'Build/test/cache NEW image' not in text
         elif mode=='recovery-import':
             assert 'TEST_ONLY_LOCAL_IMPORT' in text and 'TEST_ONLY_LAUNCH_REQUEST' in text
             assert 'Importing the selected BASE image' in text
