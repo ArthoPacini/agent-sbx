@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Build Alpine LIGHT for sbx: Pi terminal only, no nested Docker/Claude/Paseo.
+
+No host agent mounts. --verify imports only this candidate and runs/removes one
+fresh health guest with no model requests. Host sbx login must already be ready.
+"""
+import argparse
+import errno
+import hashlib
+import json
+import os
+import pty
+import select
+import signal
+import time
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import tempfile
+import uuid
+
+ROOT=Path(__file__).resolve().parent.parent
+RELEASE=runpy.run_path(str(ROOT/'lib/pisb_release.py'))
+CACHE=runpy.run_path(str(ROOT/'lib/pisb_image_cache.py'))
+PATHS=runpy.run_path(str(ROOT/'lib/pisb_paths.py'))
+HEALTH='''import json,os,subprocess,shutil
+from pathlib import Path
+v={}
+print(json.dumps({'alpineEntrypoint':'started','uid':os.getuid()}),flush=True)
+for name,args in [('pi',['pi','--version']),('node',['node','--version']),('npm',['npm','--version']),('uv',['uv','--version'])]:
+ r=subprocess.run(args,capture_output=True,text=True,timeout=20)
+ print(json.dumps({'tool':name,'ok':r.returncode==0}),flush=True);assert r.returncode==0
+ v[name]=(r.stdout+r.stderr).strip()
+assert shutil.which('docker') is None and shutil.which('gh') is None
+Path('light-write-fixture').write_text('public fixture')
+r=subprocess.run(['node','-e',\"fetch('https://example.com').then(r=>process.exit(r.status===200?0:1)).catch(()=>process.exit(1))\"],capture_output=True,text=True,timeout=45)
+assert r.returncode==0,'Public HTTPS trust/proxy check failed'
+print(json.dumps({'lightHealth':'PASS','versions':v,'uid':os.getuid(),'privateDocker':False,'publicHttps':True,'workspaceWrite':True,'modelRequests':0}),flush=True)
+'''
+
+
+def tag(root):
+    registry=json.loads((Path(root)/'layers/tiers.json').read_text())
+    if 'light' in registry:return registry['light']['image']
+    content=(Path(root)/'layers/light/Dockerfile').read_bytes()+(Path(root)/'config/runtime-lock.json').read_bytes()
+    return 'docker.io/local/agent-sbx-light:experimental-'+hashlib.sha256(content).hexdigest()[:16]
+
+
+def build(root,dry=False):
+    release=RELEASE['lock'](root);image=tag(root)
+    folder=PATHS['paths'](root).cache/'builds/sbx-light'/image.rsplit('-',1)[-1]
+    command=['docker','build','--platform','linux/arm64','--pull=false','--progress=plain',
+      '--build-arg','NODE_IMAGE='+release['nodeAlpine'],'--build-arg','UV_IMAGE='+release['uvImage'],
+      '--build-arg','PI_VERSION='+release['piVersion'],'--build-arg','NPM_VERSION='+release['npmVersion'],
+      '-t',image,str(folder)]
+    print(json.dumps({'image':image,'preset':'light','privateDocker':False,'paseo':False,'command':command,'dryRun':dry},indent=2),flush=True)
+    if dry:return image
+    folder.mkdir(parents=True,exist_ok=True);RELEASE['stage_code'](root,folder)
+    (folder/'Dockerfile').write_bytes((Path(root)/'layers/light/Dockerfile').read_bytes())
+    with (folder/'build.log').open('ab') as output:subprocess.run(command,stdout=output,stderr=subprocess.STDOUT,check=True)
+    return image
+
+
+def verify(root,image):
+    CACHE['inventory']() # user-private login first; never attempt it here
+    CACHE['import_images'](root,[image])
+    folder=PATHS['paths'](root).cache/'checks/light-sbx';folder.mkdir(parents=True,exist_ok=True)
+    name='pisb-light-health-'+uuid.uuid4().hex
+    kit=folder/('kit-'+uuid.uuid4().hex);kit.mkdir()
+    spec={'schemaVersion':'2','kind':'sandbox','name':'alpine-health',
+          'sandbox':{'image':image,'entrypoint':['python3','/home/agent/light-health.py']},
+          'agentInstructions':{'filename':'AGENTS.md','content':'Alpine LIGHT image health only. No nested Docker/Paseo. No model requests.'},
+          'setup':{'files':[{'path':'/home/agent/light-health.py','content':HEALTH,'mode':'0600'}]}}
+    (kit/'spec.yaml').write_text(json.dumps(spec)+'\n')
+    # Share only a new, deliberately empty fixture project; no native config.
+    project=folder/('workspace-'+uuid.uuid4().hex);project.mkdir()
+    command=['sbx','run','--rm','--name',name,'--cpus','2','--memory','4g','--skills','off','--static-mcp','none',
+             '--pull','never',str(kit),str(project)]
+    try:
+        pid,fd=pty.fork()
+        if pid==0:
+            os.environ['TERM']='xterm-256color';os.execvp(command[0],command)
+        output=bytearray();deadline=time.monotonic()+180
+        try:
+            while time.monotonic()<deadline:
+                ready,_,_=select.select([fd],[],[],0.2)
+                if not ready:continue
+                try:chunk=os.read(fd,65536)
+                except OSError as error:
+                    if error.errno==errno.EIO:break
+                    raise
+                if not chunk:break
+                output.extend(chunk)
+            else:os.kill(pid,signal.SIGTERM)
+            _,status=os.waitpid(pid,0);code=os.waitstatus_to_exitcode(status)
+        finally:os.close(fd)
+        text=output.decode(errors='replace')
+        public={'image':image,'name':name,'exitCode':code,'verified':False,'modelRequests':0}
+        for line in text.splitlines():
+            try:data=json.loads(line)
+            except ValueError:continue
+            if isinstance(data,dict) and data.get('lightHealth')=='PASS':public.update(data);public['verified']=code==0
+        if not public['verified']:
+            (folder/'health-output.txt').write_text(text)
+            raise RuntimeError('Alpine LIGHT failed sbx health; do not use this build. Inspect the public fixture log before retrying.')
+        public['imageId']=subprocess.check_output(['docker','image','inspect','--format','{{.Id}}',image],text=True).strip()
+        (folder/'verified.json').write_text(json.dumps(public,indent=2)+'\n')
+        print(json.dumps(public,indent=2))
+    finally:
+        # Only this exact new UUID guest may be removed after an interrupted check.
+        listing=subprocess.run(['sbx','--no-input','ls','--json'],capture_output=True,text=True,timeout=30)
+        if listing.returncode==0:
+            rows=json.loads(listing.stdout)
+            if isinstance(rows,dict):rows=rows.get('sandboxes',[])
+            if any(row.get('name')==name for row in rows):
+                subprocess.run(['sbx','--no-input','rm','--force',name],capture_output=True,timeout=60)
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--dry-run',action='store_true');parser.add_argument('--yes',action='store_true')
+    parser.add_argument('--verify',action='store_true',help='explicitly import and test one disposable sbx guest')
+    args=parser.parse_args()
+    try:
+        if not args.dry_run and not args.yes:
+            if not sys.stdin.isatty() or input('Build Alpine LIGHT sbx image (Pi terminal only)? [y/N] ').lower()!='y':return 0
+        image=build(ROOT,args.dry_run)
+        if args.verify and not args.dry_run:verify(ROOT,image)
+        elif not args.dry_run:print('Alpine LIGHT built: Pi terminal only, no Docker/Paseo. --verify retests the sbx contract.')
+        return 0
+    except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as error:
+        print('pisb-build-light: '+str(error),file=sys.stderr);return 1
+
+
+if __name__=='__main__':raise SystemExit(main())

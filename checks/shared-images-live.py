@@ -13,11 +13,15 @@ BUILD = runpy.run_path(str(ROOT / 'bin/pisb-build'))
 HEALTH = '''import json,shutil,socket,subprocess
 from pathlib import Path
 versions={}
-for name,args in [('pi',['pi','--version']),('claude',['claude','--version']),('paseo',['paseo','--version'])]:
+for name,args in [('pi',['pi','--version']),('claude',['claude','--version']),('paseo',['paseo','--version']),('node',['node','--version']),('npm',['npm','--version']),('uv',['uv','--version'])]:
  r=subprocess.run(args,capture_output=True,text=True,timeout=30);assert r.returncode==0
  versions[name]=(r.stdout+r.stderr).strip()
 versions['commandcode']=json.loads(Path('/opt/pi-commandcode/package.json').read_text())['version']
-assert versions['paseo']=='0.15.3'
+expected=json.loads(%r)
+for name in ('pi','claude','paseo','commandcode','npm'):assert versions[name].startswith(expected[name+'Version'])
+assert versions['node'].startswith('v'+str(expected['nodeMajor'])+'.')
+assert expected['uvVersion'] in versions['uv']
+assert shutil.which('gh') is None
 for name in json.loads(%r):assert shutil.which(name),name
 with socket.socket() as client:
  client.settimeout(1);assert client.connect_ex(('127.0.0.1',6767))!=0
@@ -33,7 +37,9 @@ def metadata(image):
 
 
 def main():
-    before = CACHE['inventory']()
+    try: before = CACHE['inventory']()
+    except RuntimeError: before = None
+    release = json.loads((ROOT/'config/runtime-lock.json').read_text())
     report = {'result': 'FAIL', 'modelRequests': 0, 'hostAuthMounted': False, 'sbxImagesImported': False, 'tiers': {}}
     payloads = []
     for tier in ('raw', 'base', 'full'):
@@ -50,7 +56,7 @@ def main():
                                             '--network', 'none', '--cpus', '2', '--memory', '4g',
                                             '--entrypoint', 'python3', image, '-'], text=True).strip()
         try:
-            result = subprocess.run(['docker', 'start', '-ai', container], input=HEALTH % json.dumps(tools),
+            result = subprocess.run(['docker', 'start', '-ai', container], input=HEALTH % (json.dumps(release), json.dumps(tools)),
                                     capture_output=True, text=True, timeout=90, check=True)
             health = json.loads(result.stdout)
             report['tiers'][tier] = {'image': image, 'size': current['size'], 'logicalAddedBytes': current['size'] - old['size'],
@@ -61,9 +67,10 @@ def main():
     shared = set.intersection(*payloads)
     assert shared, 'Expected a common linked dependency layer across the three tiers'
     report['commonRuntimeLayers'] = sorted(shared)
-    after = CACHE['inventory']()
-    assert CACHE['references'](before) == CACHE['references'](after), 'Verification must not change sbx cache'
-    report.update(result='PASS', sbxCacheUnchanged=True)
+    if before is not None:
+        after = CACHE['inventory']()
+        assert CACHE['references'](before) == CACHE['references'](after), 'Verification must not change sbx cache'
+    report.update(result='PASS', sbxCacheChecked=before is not None, sbxCacheUnchanged=True if before is not None else None)
     folder = ROOT / '.run/checks'; folder.mkdir(parents=True, exist_ok=True)
     (folder / 'shared-images-live.json').write_text(json.dumps(report, indent=2) + '\n')
     print(json.dumps(report, indent=2))

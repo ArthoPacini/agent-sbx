@@ -24,12 +24,13 @@ ROOT=Path(__file__).resolve().parent.parent
 PATHS=runpy.run_path(str(ROOT/'lib/pisb_paths.py'))
 IMAGES=runpy.run_path(str(ROOT/'lib/pisb_images.py'))
 CACHE=runpy.run_path(str(ROOT/'lib/pisb_image_cache.py'))
+RELEASE=runpy.run_path(str(ROOT/'lib/pisb_release.py'))
 TARGETS=('raw','base','full')
 # Preserve the original tool foundations; current runtime tags bundle Paseo on top.
-FOUNDATIONS={'raw':'docker.io/local/agent-sbx-raw:agents-v1',
-             'base':'docker.io/local/agent-sbx-base:tools-v2',
-             'full':'docker.io/local/agent-sbx-full:tools-v2',
-             'browser':'docker.io/local/agent-sbx-full:browser-v3'}
+FOUNDATIONS={'raw':'docker.io/local/agent-sbx-raw:foundation-v2',
+             'base':'docker.io/local/agent-sbx-base:utilities-v3',
+             'full':'docker.io/local/agent-sbx-full:documents-v3',
+             'browser':'docker.io/local/agent-sbx-full:browser-core-v4'}
 
 
 def paths():
@@ -53,9 +54,11 @@ def run(command,dry=False,log=None):
 def fetch(url,expected,dry=False):
     print('download '+url,flush=True)
     if dry:return b''
-    data=urlopen(Request(url,headers={'User-Agent':'pisb-build'}),timeout=180).read()
+    cache=PATHS['paths'](ROOT).cache/'downloads/public-sha256'/expected.removeprefix('sha256:')
+    data=cache.read_bytes() if cache.is_file() else urlopen(Request(url,headers={'User-Agent':'pisb-build'}),timeout=180).read()
     got='sha256:'+hashlib.sha256(data).hexdigest()
     if got!=expected:raise RuntimeError('checksum mismatch for '+url)
+    if not cache.exists():cache.parent.mkdir(parents=True,exist_ok=True);cache.write_bytes(data)
     return data
 
 
@@ -121,10 +124,10 @@ def build(target,dry=False,force=False,build_only=False):
     if not dry:
         if not build_only:CACHE['inventory']()  # fail before downloads when backend/login is unavailable
         work.mkdir(parents=True,exist_ok=True)
-    raw_needed=any(needed.values()) and (not exists(raw) or (force and target in {'raw','all'}))
     browser_needed=needed.get('full',False) and (not exists(browser) or force)
     full_needed=browser_needed and (not exists(full) or force)
     base_needed=(needed.get('base',False) or full_needed) and (not exists(base) or (force and target in {'base','all'}))
+    raw_needed=(needed.get('raw',False) or base_needed) and (not exists(raw) or (force and target in {'raw','all'}))
     if raw_needed:
         stage_claude(work/'claude',dry)
         raw_lock=json.loads((ROOT/'layers/raw-lock.json').read_text())
@@ -139,14 +142,16 @@ def build(target,dry=False,force=False,build_only=False):
         run(['docker','build','--platform','linux/arm64','--pull=false','--progress=plain','-f',str(work/'full/Dockerfile'),'-t',full,'--build-arg','BASE_IMAGE='+base,str(work/'full')],dry,log)
     if browser_needed:
         run(['docker','build','--platform','linux/arm64','--pull=false','--progress=plain','-f',str(ROOT/'layers/browser/Dockerfile'),'-t',browser,'--build-arg','FULL_IMAGE='+full,str(ROOT/'layers/browser')],dry,log)
+    runtime=work/'runtime-release';release=RELEASE['lock'](ROOT)
+    if any(needed.values()) and not dry:RELEASE['stage'](ROOT,runtime)
     for tier in TARGETS:
         if tier not in wanted:continue
         if needed[tier]:
             parent=FOUNDATIONS['browser' if tier=='full' else tier]
             print('Bundling Paseo in '+tier+' (installed, NOT started; dependency advisories: PASEO.md).',flush=True)
             run(['docker','build','--platform','linux/arm64','--pull=false','--progress=plain',
-                 '--build-arg','PASEO_FOUNDATION='+raw,'--build-arg','BASE_IMAGE='+parent,
-                 '-t',tags[tier],str(ROOT/'layers/paseo')],dry,log)
+                 '--build-arg','NODE_IMAGE='+release['nodeDebian'],'--build-arg','UV_IMAGE='+release['uvImage'],
+                 '--build-arg','BASE_IMAGE='+parent,'-t',tags[tier],str(runtime)],dry,log)
         else:
             note='build-only; sbx untouched' if build_only else ('dry-run; imports planned, sbx not queried' if dry else 'skip build; check sbx cache')
             print('Docker image exists: '+tags[tier]+' ('+note+')',flush=True)
@@ -163,8 +168,8 @@ def build(target,dry=False,force=False,build_only=False):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--target',choices=['all','raw','base','full','browser','paseo'],default='all')
-    parser.add_argument('--tier',choices=['raw','base','full'],default='base',help='tier for --import-only or legacy --target paseo alias')
+    parser.add_argument('--target',choices=['all','raw','base','full','light','browser','paseo'],default='all')
+    parser.add_argument('--tier',choices=['raw','base','full','light'],default='base',help='tier for --import-only or legacy --target paseo alias')
     parser.add_argument('--image-version',default='pinned',help='saved version for --import-only; never silently rebuilt')
     parser.add_argument('--import-only',action='store_true',help='import selected --tier/--image-version from Docker without building')
     parser.add_argument('--build-only',action='store_true',help='build Docker images only; leave sbx cache unchanged')
@@ -178,6 +183,7 @@ def main():
         if not args.build_only and not shutil.which('sbx'):raise ValueError('sbx is required for image import')
         if args.build_only and args.import_only:raise ValueError('Choose --build-only OR --import-only')
         if args.target=='paseo':
+            if args.tier=='light':raise ValueError('Alpine LIGHT has no Paseo; use RAW/BASE/FULL')
             print('Paseo is now bundled in every tier; --target paseo aliases the selected --tier.',flush=True)
             args.target=args.tier
         if args.import_only:
@@ -185,15 +191,29 @@ def main():
             if not args.dry_run and not args.yes:
                 if not sys.stdin.isatty() or input('Import exact image from Docker into sbx (no build/network download)? [y/N] ').lower()!='y':return 0
             CACHE['import_images'](ROOT,[image],args.dry_run);return 0
-        if args.image_version!='pinned':
-            raise ValueError('Historical snapshots can only be restored with --import-only; choose pinned for a new build')
+        if args.image_version!='pinned' and not args.import_only:
+            raise ValueError('Historical snapshots can only be restored with --import-only')
+        if args.target=='light':
+            if not args.dry_run and not args.yes:
+                if not sys.stdin.isatty() or input('Build/import Alpine LIGHT (public downloads, no Docker/Paseo)? [y/N] ').lower()!='y':return 0
+            helper=runpy.run_path(str(ROOT/'bin/pisb-build-light'))
+            image=helper['build'](ROOT,args.dry_run)
+            if not args.dry_run and not args.build_only:CACHE['import_images'](ROOT,[image])
+            return 0
         print(json.dumps({'target':args.target,'dryRun':args.dry_run,'force':args.force,
           'note':'network-heavy build from official Pi image, public binaries, npm, Rust htmlq; no credentials/models'},indent=2))
         if args.dry_run:
-            build(args.target,True,args.force,args.build_only);return 0
+            build(args.target,True,args.force,args.build_only)
+            if args.target=='all':runpy.run_path(str(ROOT/'bin/pisb-build-light'))['build'](ROOT,True)
+            return 0
         if not args.yes:
             if not sys.stdin.isatty() or input('Build/import tier images (Paseo included; dependency advisories in PASEO.md)? [y/N] ').lower()!='y':return 0
-        result=build(args.target,False,args.force,args.build_only);print(json.dumps(result,indent=2));return 0
+        result=build(args.target,False,args.force,args.build_only)
+        if args.target=='all':
+            image=runpy.run_path(str(ROOT/'bin/pisb-build-light'))['build'](ROOT)
+            result['tags']['light']=image
+            if not args.build_only:CACHE['import_images'](ROOT,[image])
+        print(json.dumps(result,indent=2));return 0
     except (OSError,ValueError,RuntimeError,subprocess.SubprocessError,KeyError,tarfile.TarError,zipfile.BadZipFile) as exc:
         print('pisb-build: '+str(exc),file=sys.stderr);return 1
 

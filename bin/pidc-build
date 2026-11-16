@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Build ordinary Docker BASE/LIGHT/FULL images only. Never imports into sbx or reads auth."""
+import argparse
+import base64
+import hashlib
+import io
+import json
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+import sys
+import tarfile
+from urllib.request import Request, urlopen
+
+ROOT = Path(__file__).resolve().parent.parent
+DC = runpy.run_path(str(ROOT / 'lib/pidc.py'))
+RELEASE = runpy.run_path(str(ROOT / 'lib/pisb_release.py'))
+
+
+def build(root, image, dry=False, force=False):
+    data = DC['manifest'](root); row = data['images'][image]; ref = DC['image_ref'](root, image)
+    folder = DC['PATHS']['paths'](root).cache / 'builds/pidc' / ref.rsplit('-', 1)[-1]
+    arguments = (['--build-arg', 'BASE_IMAGE=' + DC['image_ref'](root, 'base'),
+                  '--build-arg', 'UV_IMAGE=' + data['uvImage']] if image == 'full' else
+                 ['--build-arg', 'NODE_IMAGE=' + row['parent'], '--build-arg', 'PI_VERSION=' + data['piVersion'],
+                  '--build-arg', 'NPM_VERSION=' + data['npmVersion']])
+    command = ['docker', 'build', '--platform', data['platform'], '--pull=false',
+               '--progress=plain', *arguments, '-t', ref, str(folder)]
+    if force: command.insert(2, '--no-cache')
+    plan = {'runtime': 'plain-docker', 'preset': image, 'image': ref, 'build': command,
+            'dryRun': dry, 'hostSoftwareInstalled': False, 'sbxTouched': False, 'profileRead': False}
+    print(json.dumps(plan, indent=2), flush=True)
+    if dry: return plan
+    if not force and DC['image_exists'](ref):
+        print('Docker image already built; no rebuild.'); return plan
+    if image == 'full' and not DC['image_exists'](DC['image_ref'](root, 'base')):
+        build(root, 'base')
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / '.dockerignore').write_text('build.log\n')
+    if image == 'full':
+        tools = runpy.run_path(str(Path(root) / 'bin/pisb-build'))
+        tools['stage_base'](folder)
+        tools['stage_full'](folder)
+        for source, target in [('layers/browser/requirements.lock', 'browser-requirements.lock'),
+                               ('layers/browser/pisb-browser', 'pisb-browser'),
+                               ('layers/browser/puppeteer.json', 'puppeteer.json'),
+                               ('layers/browser/mmdc-wrapper', 'mmdc-wrapper')]:
+            shutil.copyfile(Path(root) / source, folder / target)
+    elif image == 'base':
+        artifact = RELEASE['lock'](root)['claude']
+        archive = RELEASE['artifact'](root, 'claude')
+        with tarfile.open(fileobj=io.BytesIO(archive), mode='r:gz') as packed:
+            for member, filename in [('package/claude', 'claude'), ('package/LICENSE.md', 'claude-LICENSE.md')]:
+                payload = packed.extractfile(member).read()
+                if filename == 'claude' and hashlib.sha256(payload).hexdigest() != artifact['binarySha256']:
+                    raise ValueError('Claude binary hash mismatch')
+                (folder / filename).write_bytes(payload)
+    shutil.copyfile(Path(root) / 'containers' / image / 'Dockerfile', folder / 'Dockerfile')
+    shutil.copyfile(Path(root) / 'containers/entrypoint.sh', folder / 'entrypoint.sh')
+    print('Building ' + image.upper() + '; public log: ' + str(folder / 'build.log'), flush=True)
+    with (folder / 'build.log').open('ab') as output:
+        subprocess.run(command, check=True, stdout=output, stderr=subprocess.STDOUT)
+    return plan
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--image', choices=['base', 'light', 'full', 'all'], default='base')
+    parser.add_argument('--dry-run', action='store_true')
+    parser.add_argument('--force', action='store_true')
+    parser.add_argument('--yes', action='store_true')
+    args = parser.parse_args()
+    try:
+        if not args.dry_run and not args.yes:
+            if not sys.stdin.isatty() or input('Build ordinary Docker image(s), downloading public packages? [y/N] ').lower()!='y': return 0
+        for image in (('base', 'light', 'full') if args.image == 'all' else (args.image,)):
+            build(ROOT, image, args.dry_run, args.force)
+        return 0
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError, tarfile.TarError) as error:
+        print('pidc-build: ' + str(error), file=sys.stderr); return 1
+
+
+if __name__ == '__main__': raise SystemExit(main())

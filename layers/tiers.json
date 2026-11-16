@@ -1,23 +1,36 @@
 {
   "raw": {
-    "image": "docker.io/local/agent-sbx-raw:agents-v2",
+    "image": "docker.io/local/agent-sbx-raw:agents-v3",
     "instructions": [
       "tools-raw.md"
     ]
   },
   "base": {
-    "image": "docker.io/local/agent-sbx-base:tools-v3",
+    "image": "docker.io/local/agent-sbx-base:tools-v4",
     "instructions": [
       "tools-raw.md",
       "tools-base.md"
     ]
   },
   "full": {
-    "image": "docker.io/local/agent-sbx-full:browser-v4",
+    "image": "docker.io/local/agent-sbx-full:browser-v5",
     "instructions": [
       "tools-raw.md",
       "tools-base.md",
       "tools-full.md"
+    ]
+  },
+  "light": {
+    "image": "docker.io/local/agent-sbx-light:alpine-v1",
+    "agents": [
+      "pi"
+    ],
+    "interfaces": [
+      "terminal"
+    ],
+    "privateDocker": false,
+    "instructions": [
+      "tools-light.md"
     ]
   }
 }

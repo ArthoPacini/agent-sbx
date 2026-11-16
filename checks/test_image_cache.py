@@ -16,11 +16,18 @@ RUNNER = runpy.run_path(str(ROOT / 'bin/pisb-run'))
 
 
 class ImageCacheTests(unittest.TestCase):
+    def setUp(self):
+        release = {**BUILD['RELEASE'], 'stage': lambda root, folder: folder}
+        guard = patch.dict(BUILD['build'].__globals__, {'RELEASE': release})
+        guard.start(); self.addCleanup(guard.stop)
+
     def fixture(self):
         temporary = tempfile.TemporaryDirectory()
         root = Path(temporary.name)
         (root / 'layers').mkdir()
         (root / 'layers/tiers.json').write_bytes((ROOT / 'layers/tiers.json').read_bytes())
+        (root / 'config').mkdir()
+        (root / 'config/runtime-lock.json').write_bytes((ROOT / 'config/runtime-lock.json').read_bytes())
         history = root / '.run/updates/history.json'; history.parent.mkdir(parents=True)
         rows = [{'id': letter * 32, 'tier': 'base', 'image': 'docker.io/local/agent-sbx-base:os-TEST-' + letter,
                  'imageId': 'sha256:' + letter * 64, 'verified': True, 'templateLoaded': True, 'created': letter}
@@ -69,7 +76,7 @@ class ImageCacheTests(unittest.TestCase):
             self.assertEqual(len(terminal), 4)
             self.assertEqual([row['id'] for row in paseo], ['pinned', 'b' * 32])
             with patch.dict(CACHE['require'].__globals__, {'inventory': lambda: rows}):
-                with self.assertRaisesRegex(RuntimeError, 'legacy OS snapshot'):
+                with self.assertRaisesRegex(RuntimeError, 'no Paseo'):
                     CACHE['require'](root, 'base', 'a' * 32, 'paseo')
 
     def test_run_only_cache_works_without_host_docker(self):
@@ -158,8 +165,10 @@ class ImageCacheTests(unittest.TestCase):
             commands = [call.args[0] for call in execute.call_args_list]
             self.assertEqual(len(commands), 3)
             for command in commands:
-                self.assertIn(str(root / 'layers/paseo'), command)
-                self.assertIn('PASEO_FOUNDATION=' + BUILD['FOUNDATIONS']['raw'], command)
+                self.assertTrue(command[-1].endswith('/runtime-release'))
+                release=json.loads((root/'config/runtime-lock.json').read_text())
+                self.assertIn('NODE_IMAGE=' + release['nodeDebian'], command)
+                self.assertIn('UV_IMAGE=' + release['uvImage'], command)
                 self.assertNotIn(command[command.index('-t') + 1], foundations)
             self.assertEqual(result['imports'], [])
 
@@ -169,7 +178,7 @@ class ImageCacheTests(unittest.TestCase):
              contextlib.redirect_stdout(io.StringIO()):
             result = BUILD['build']('full', build_only=True)
             self.assertEqual(result['selected'], [IMAGES['resolve'](root, 'full')['image']])
-            self.assertTrue(result['selected'][0].endswith(':browser-v4'))
+            self.assertTrue(result['selected'][0].endswith(':browser-v5'))
 
     def test_full_can_reuse_its_existing_foundation_without_rebuilding_intermediates(self):
         temporary, root, _ = self.fixture()
@@ -185,8 +194,8 @@ class ImageCacheTests(unittest.TestCase):
 
     def test_common_recipe_never_autostarts_paseo(self):
         recipe = (ROOT / 'layers/paseo/Dockerfile').read_text()
-        self.assertIn('AS paseo-dependencies', recipe)
-        self.assertIn('COPY --link --from=paseo-dependencies', recipe)
+        self.assertIn('AS runtime-dependencies', recipe)
+        self.assertIn('COPY --link --from=runtime-dependencies', recipe)
         self.assertIn('npm ci --ignore-scripts', recipe)
         self.assertNotIn('daemon run', recipe)
         self.assertNotIn('ENTRYPOINT', recipe)

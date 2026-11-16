@@ -2,6 +2,7 @@
   "provider": "commandcode",
   "model": "openrouter/deepseek/deepseek-v4-flash",
   "commandcode_model": "commandcode/deepseek/deepseek-v4-flash",
+  "deepseek_model": "deepseek/deepseek-flash",
   "chatgpt_model": "openai-codex/gpt-6.1-sol",
   "claude_model": "sonnet",
   "claude_effort": "low",

@@ -9,7 +9,8 @@ ROOT=Path(__file__).resolve().parent.parent
 RUNNER=runpy.run_path(str(ROOT/'bin/pisb-run'))
 RENDERER=runpy.run_path(str(ROOT/'bin/pisb-prepare-kit'))
 DEFAULTS={'provider':'commandcode','model':'openrouter/deepseek/deepseek-v4-flash',
- 'commandcode_model':'commandcode/deepseek/deepseek-v4-flash','chatgpt_model':'openai-codex/gpt-6.1-sol',
+ 'commandcode_model':'commandcode/deepseek/deepseek-v4-flash','deepseek_model':'deepseek/deepseek-flash',
+ 'chatgpt_model':'openai-codex/gpt-6.1-sol',
  'claude_model':'sonnet','claude_effort':'low','thinking':'off','cpus':10,'memory':'24g'}
 
 

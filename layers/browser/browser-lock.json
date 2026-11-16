@@ -1,13 +1,13 @@
 {
-  "playwright": "1.64.1",
+  "playwright": "1.65.2",
   "mermaidCli": "12.2.0",
-  "image": "docker.io/local/agent-sbx-full:browser-v3",
-  "imageId": "sha256:1da767a794c98abb09e6e82811a6094fb2f9a34923d43d6aaadb76e42510fd9e",
-  "sizeBytes": 8510493242,
-  "parentImage": "docker.io/local/agent-sbx-full:tools-v2",
-  "parentImageId": "sha256:23ae3c797e50aeeca01e5a611922dc5ab9730c911e52f496d7bbcd9fc9ea8f75",
-  "chromiumRevision": "1248",
-  "chromiumVersion": "156.0.8078.4",
+  "image": "docker.io/local/agent-sbx-full:browser-v5",
+  "imageId": "sha256:ade97c1fd95ec6f548127e4f58cad12cf95f045c6c60446ec10b9b8e2293d4d7",
+  "sizeBytes": 10888564675,
+  "parentImage": "docker.io/local/agent-sbx-full:browser-core-v4",
+  "parentImageId": "sha256:8baaf19995f60735d419f74c7aa71532fc979a2df332290be85360610acbc024",
+  "chromiumRevision": "1255",
+  "chromiumVersion": "159.0.8154.6",
   "browserCache": "/opt/pisb-browsers",
   "puppeteerConfig": "/opt/pisb-browser/puppeteer.json"
 }

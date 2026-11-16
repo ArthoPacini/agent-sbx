@@ -44,9 +44,10 @@ def drive(mode):
             text=output.decode(errors='replace')
             if step==0 and 'Tool tier' in text:
                 keys=b'\x1b' if mode=='cancel' else (b'\x1bOB\r' if mode=='cached' else (b'\r' if mode.startswith('empty-') or mode.startswith('recovery-') else b'\x1bOA\r'))
+                if mode=='light':keys=b'\x1bOB\x1bOB\r'
                 os.write(fd,keys);step=1
             elif step==1 and 'Agent /' in text:
-                os.write(fd,b'\x1bOB\x1bOB\x1bOB\r' if mode=='cached' else b'\r');step=2
+                os.write(fd,b'\x1bOB\x1bOB\x1bOB\x1bOB\r' if mode=='cached' else b'\r');step=2
             elif step==2 and '3/6: Interface' in text:
                 os.write(fd,b'\x1bOB\r' if mode in ('paseo-plan','empty-paseo') else b'\r');step=3
             elif step==3 and '4/6: Session' in text:
@@ -62,7 +63,7 @@ def drive(mode):
         assert os.waitstatus_to_exitcode(status)==0
         text=re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]','',output.decode(errors='replace'))
         if mode=='cancel':assert 'Cancelled; no sandbox/build started.' in text
-        elif mode in ('cached','paseo-plan','empty-terminal','empty-paseo'):
+        elif mode in ('cached','paseo-plan','empty-terminal','empty-paseo','light'):
             matches=[]
             for index,ch in enumerate(text):
                 if ch!='{':continue
@@ -77,6 +78,10 @@ def drive(mode):
                 assert matches[-1]['action']=='import-or-build'
                 assert '0 available in sbx' in text and 'NOT cached' in text
                 assert 'Plan only: no import/build/launch.' in text
+            elif mode=='light':
+                assert selected['tier']=='light' and selected['interface']=='terminal'
+                assert selected['profile']=='commandcode'
+                assert '--tools' in matches[-1]['command'] and 'light' in matches[-1]['command']
             elif mode=='cached':
                 assert selected['tier']=='full' and selected['profile']=='claude'
                 assert selected['instruction_profile']=='coding' and selected['interface']=='terminal'
@@ -103,4 +108,4 @@ def drive(mode):
 
 
 if __name__=='__main__':
-    for mode in ('cached','update-plan','cancel','paseo-plan','empty-terminal','empty-paseo','recovery-decline','recovery-import'):drive(mode)
+    for mode in ('cached','update-plan','cancel','paseo-plan','empty-terminal','empty-paseo','recovery-decline','recovery-import','light'):drive(mode)

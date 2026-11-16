@@ -32,7 +32,7 @@ class PaseoTests(unittest.TestCase):
         path = ROOT / 'layers/tiers.json'; before = path.read_bytes()
         tiers = json.loads(before)
         for tier, row in tiers.items():
-            for interface in ('terminal', 'paseo'):
+            for interface in row.get('interfaces', ('terminal', 'paseo')):
                 spec = RENDERER['render_spec'](ROOT, 'pi-commandcode', tier, interface=interface)
                 self.assertEqual(spec['sandbox']['image'], row['image'])
                 self.assertNotIn('agent-sbx-paseo:', row['image'])

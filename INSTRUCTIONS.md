@@ -5,8 +5,10 @@ The injected prompt now contains facts about the **environment only**. It does n
 ## Active files
 
 ```text
-agents/common.md       always
-agents/tools-raw.md    always
+agents/common.md       RAW/BASE/FULL
+agents/tools-raw.md    RAW/BASE/FULL
+agents/common-light.md  Alpine LIGHT
+agents/tools-light.md   Alpine LIGHT
 agents/tools-base.md   BASE and FULL
 agents/tools-full.md   FULL
 ```
@@ -14,6 +16,7 @@ agents/tools-full.md   FULL
 Rendered order for active profiles:
 
 ```text
+light: common-light + tools-light (Pi terminal only, no Docker/Paseo/Claude)
 raw:  common + tools-raw
 base: common + tools-raw + tools-base
 full: common + tools-raw + tools-base + tools-full
@@ -27,9 +30,10 @@ Measured custom content:
 
 | Tier | Words | Chars | Lines | Rough tokens (chars/4) |
 |---|---:|---:|---:|---:|
-| raw | 444 | 2,506 | 71 | 627 |
-| base | 650 | 3,668 | 106 | 917 |
-| full | 1,002 | 5,748 | 172 | 1,437 |
+| raw | 436 | 2,461 | 69 | 615 |
+| base | 642 | 3,623 | 104 | 906 |
+| full | 994 | 5,703 | 170 | 1,426 |
+| light | 257 | 1,694 | 24 | 424 |
 
 The prompt covers:
 
@@ -39,7 +43,7 @@ The prompt covers:
 - persistent project sessions
 - non-interactive commands, bounded output, project tests/builds
 - isolated Python environments
-- private Docker/Compose, with `docker run --rm hello-world`
+- private Docker/Compose on standard tiers; explicit absence on Alpine LIGHT
 - host-proxied placeholder credentials, no `/login`, no host config/SSH mounts
 - host-controlled network policy
 
@@ -53,7 +57,7 @@ The detailed `agents/reference/` files and separate browser fragment were remove
 
 ## Verification
 
-161 unit tests pass, including shared-image/Paseo configuration and live-cache/recovery logic tests. Prompt tests check:
+198 unit tests pass, including shared-image/Paseo configuration and live-cache/recovery logic tests. Prompt tests check:
 
 - Pi and Claude receive identical content for each tier
 - no provider/agent names appear
@@ -61,4 +65,4 @@ The detailed `agents/reference/` files and separate browser fragment were remove
 - no reference files are injected
 - size budgets and core safety rules
 
-All six terminal kits plus three Paseo interface kits reusing those images validate offline. Paseo uses the same environment/profile text. No model request is needed to test prompt composition.
+Six standard terminal kits, three Paseo kits and one Alpine LIGHT terminal kit validate offline. Paseo uses the same environment/profile text. No model request is needed to test prompt composition.

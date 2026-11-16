@@ -47,6 +47,7 @@ def docker_exists(image):
 
 def supports_paseo(row):
     # Current pinned tiers all include Paseo. Old OS snapshots are not retrofitted.
+    if 'interfaces' in row and 'paseo' not in row['interfaces']: return False
     versions = row.get('agentVersions', {})
     return row['id'] == 'pinned' or (isinstance(versions, dict) and isinstance(versions.get('paseo'), str) and bool(versions['paseo']))
 
@@ -56,6 +57,8 @@ def menu(root, tier, interface='terminal', rows=None, docker_check=None):
     docker_check = docker_exists if docker_check is None else docker_check
     declared = IMAGES['choices'](root, tier)
     pinned = declared[0]
+    if interface == 'paseo' and not supports_paseo(pinned):
+        raise ValueError('LIGHT is terminal-only; use RAW/BASE/FULL for Paseo')
     in_sbx = contains(pinned['image'], rows)
     in_docker = docker_check(pinned['image'])
     label = 'Pinned — cached in sbx' if in_sbx else ('Pinned — NOT cached; import from Docker' if in_docker
@@ -66,9 +69,12 @@ def menu(root, tier, interface='terminal', rows=None, docker_check=None):
         if not contains(row['image'], rows): continue
         if interface == 'paseo' and not supports_paseo(row): continue
         legacy = ' (terminal only)' if not supports_paseo(row) else ''
+        versions=row.get('agentVersions',{})
+        pi=versions.get('pi','') if isinstance(versions,dict) else ''
+        if isinstance(pi,str) and pi and all(c in '0123456789.' for c in pi):legacy+=' [Pi '+pi+']'
         result.append({**row, 'action': 'launch', 'status': 'cached',
                        'label': 'OS refresh — cached in sbx ' + str(row.get('created', '')) + ' / ' + row['id'][:8] + legacy})
-    if in_sbx and in_docker:
+    if in_sbx and in_docker and tier != 'light':
         result.append({'id': 'update', 'action': 'update', 'status': 'new',
                        'label': 'NEW apt refresh — build/test/import; keeps application pins'})
     return result
@@ -84,7 +90,7 @@ def recovery_command(root, tier, version='pinned'):
 def require(root, tier, version='pinned', interface='terminal'):
     row = IMAGES['resolve'](root, tier, version)
     if interface == 'paseo' and not supports_paseo(row):
-        raise RuntimeError('This legacy OS snapshot predates bundled Paseo. Use the current pinned image, or terminal mode.')
+        raise RuntimeError('This image has no Paseo (LIGHT/legacy snapshot). Use RAW/BASE/FULL, or terminal mode.')
     if not contains(row['image'], inventory()):
         raise RuntimeError('Image is NOT cached in sbx: ' + row['image'] +
                            '. Docker and sbx have separate image stores. Import/build it first:\n  ' +
@@ -120,7 +126,7 @@ def import_images(root, images, dry=False):
 def provision(root, tier, version='pinned', interface='terminal', allow_build=True):
     row = IMAGES['resolve'](root, tier, version)
     if interface == 'paseo' and not supports_paseo(row):
-        raise RuntimeError('Legacy image has no Paseo; choose the current pinned tier instead')
+        raise RuntimeError('This LIGHT/legacy image has no Paseo; choose RAW/BASE/FULL instead')
     if not contains(row['image'], inventory()):
         if docker_exists(row['image']): import_images(root, [row['image']])
         elif not allow_build:

@@ -19,7 +19,6 @@
 ## Code and network
 
 - `git` — version control.
-- `gh` — GitHub CLI; may be unauthenticated.
 - `curl` — HTTP client.
 - `wget` — HTTP download.
 - `openssl` — TLS, certificates, hashes.
@@ -36,7 +35,7 @@
 - `bzip2` — bzip2 compression.
 - `python3` — Python 3.14.
 - `uv` — Python packages and virtual environments.
-- `node` — Node.js 22.
+- `node` — Node.js 26.
 - `npm` — Node.js packages.
 - `go` — Go 1.27.
 - `java` / `javac` — JDK 25.

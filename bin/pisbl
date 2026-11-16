@@ -16,15 +16,19 @@ PROFILES=runpy.run_path(str(ROOT/'lib/pisb_profiles.py'))
 PASEO=runpy.run_path(str(ROOT/'lib/pisb_paseo.py'))
 CACHE=runpy.run_path(str(ROOT/'lib/pisb_image_cache.py'))
 AGENTS=[('commandcode','Pi + CommandCode GOAT'),('openrouter','Pi + OpenRouter'),
-        ('codex','Pi + OpenAI Codex legacy subscription'),('claude','Native Claude Code subscription')]
+        ('deepseek','Pi + DeepSeek API'),('codex','Pi + OpenAI Codex legacy subscription'),
+        ('claude','Native Claude Code subscription')]
 TIERS=[('raw','RAW - agents/private Docker foundation'),('base','BASE - small coding utilities (default)'),
-       ('full','FULL - documents/data/OCR/media + browser')]
+       ('full','FULL - documents/data/OCR/media + browser'),
+       ('light','LIGHT - Alpine, Pi terminal only; no Docker/Paseo')]
 
 
 def launch_command(root,workspace,tier,agent,version='pinned',native_args=(),sessions='persistent',instruction_profile='none',resume=False,interface='terminal',paseo=None):
     if agent=='chatgpt':agent='codex'
-    if tier not in {'raw','base','full'} or agent not in {a[0] for a in AGENTS}:raise ValueError('Invalid launcher selection')
+    if tier not in {'raw','base','full','light'} or agent not in {a[0] for a in AGENTS}:raise ValueError('Invalid launcher selection')
     IMAGES['resolve'](root,tier,version)
+    if tier=='light' and (agent=='claude' or interface!='terminal'):
+        raise ValueError('LIGHT is Pi-only and terminal-only; no Docker, Claude or Paseo')
     command=[sys.executable,str(Path(root)/'bin/pisb-run'),'pi',str(workspace),'--tools',tier,
              '--image-version',version,'--sessions',sessions]
     if interface not in {'terminal','paseo'}:raise ValueError('Unknown interface')
@@ -81,13 +85,15 @@ def choose(screen,root,workspace,defaults):
             if answer in (None,'back'):return None
             tier_index=answer;step=1
         elif step==1:
-            answer=draw_menu(screen,2,6,'Agent / starting Pi provider',[x[1] for x in AGENTS],agent_index,footer)
+            allowed=[i for i,row in enumerate(AGENTS) if TIERS[tier_index][0]!='light' or row[0]!='claude']
+            current=allowed.index(agent_index) if agent_index in allowed else 0
+            answer=draw_menu(screen,2,6,'Agent / starting Pi provider',[AGENTS[i][1] for i in allowed],current,footer)
             if answer is None:return None
             if answer=='back':step=0;continue
-            agent_index=answer;step=2
+            agent_index=allowed[answer];step=2
         elif step==2:
             options=['Terminal - normal agent session']
-            if AGENTS[agent_index][0]!='claude':
+            if AGENTS[agent_index][0]!='claude' and TIERS[tier_index][0]!='light':
                 options.append('Paseo - direct from this Mac (experimental; relay OFF)')
             answer=draw_menu(screen,3,6,'Interface',options,min(interface_index,len(options)-1),footer)
             if answer is None:return None
@@ -133,7 +139,7 @@ def main():
     parser.add_argument('workspace',nargs='?',default='.')
     parser.add_argument('--dry-run',action='store_true',help='interactive menus, then print plan WITHOUT build/launch')
     parser.add_argument('--plan',action='store_true',help='noninteractive public command plan ONLY')
-    parser.add_argument('--tier',default='base',choices=['raw','base','full'])
+    parser.add_argument('--tier',default='base',choices=['raw','base','full','light'])
     parser.add_argument('--agent',choices=[a[0] for a in AGENTS],help='agent/provider shortcut')
     parser.add_argument('--profile',help='agent/provider shortcut (legacy) or instruction profile name')
     parser.add_argument('--instruction-profile',default='none',help='optional profile folder name')

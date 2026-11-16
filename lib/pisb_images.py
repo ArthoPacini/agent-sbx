@@ -28,10 +28,10 @@ def history(root):
 
 
 def resolve(root,tier,version='pinned'):
-    if tier not in {'raw','base','full'}:raise ValueError('Unknown image tier')
+    if tier not in {'raw','base','full','light'}:raise ValueError('Unknown image tier')
     if version=='pinned':
-        image=json.loads((Path(root)/'layers/tiers.json').read_text())[tier]['image']
-        return {'id':'pinned','tier':tier,'image':image,'label':'Pinned image'}
+        entry=json.loads((Path(root)/'layers/tiers.json').read_text())[tier]
+        return {**entry,'id':'pinned','tier':tier,'label':'Pinned image'}
     for row in history(root):
         if row['id']==version and row['tier']==tier:return row
     raise ValueError('Requested image version is not a verified saved build for this tier')

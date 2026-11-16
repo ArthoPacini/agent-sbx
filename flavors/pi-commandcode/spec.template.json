@@ -5,8 +5,8 @@
   "displayName": "Pi base — configured providers",
   "description": "Common Pi/tools/CommandCode runtime; provider selection and host-only credentials are independent",
   "sandbox": {
-    "image": "docker.io/local/agent-sbx-base:tools-v3",
-    "entrypoint": ["bash", "-c", "node /home/agent/.local/share/pisb/codex-bootstrap.mjs; if [ -z \"${COMMAND_CODE_API_KEY:-}\" ]; then printf '%s\\n' 'pisb: CommandCode host credential is missing; its models stay unavailable. Run pisb auth on the host.' >&2; fi; exec pi \"$@\"", "pisb-base"]
+    "image": "docker.io/local/agent-sbx-base:tools-v4",
+    "entrypoint": ["bash", "-c", "node /home/agent/.local/share/pisb/codex-bootstrap.mjs; if [ -z \"${COMMAND_CODE_API_KEY:-}\" ]; then printf '%s\\n' 'pisb: CommandCode host credential is missing; its models stay unavailable. Run pisb auth on the host.' >&2; fi; if [ -z \"${DEEPSEEK_API_KEY:-}\" ]; then printf '%s\\n' 'pisb: DeepSeek host credential is missing; direct DeepSeek models stay unavailable. Run pisb auth on the host.' >&2; fi; exec pi \"$@\"", "pisb-base"]
   },
   "agentInstructions": {
     "filename": "AGENTS.md"
@@ -33,6 +33,7 @@
     "network": {
       "allow": [
         "api.commandcode.ai:443",
+        "api.deepseek.com:443",
         "api.openai.com:443",
         "chatgpt.com:443",
         "openrouter.ai:443",

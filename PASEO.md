@@ -1,10 +1,11 @@
 # Paseo interface
 
-**Paseo is installed in every current RAW/BASE/FULL image.** Terminal and Paseo
+**Paseo is installed in every current RAW/BASE/FULL image.** Alpine LIGHT is the
+explicit exception: Pi terminal only, no Docker/Paseo/Claude. Terminal and Paseo
 use the **same image for a given tier/version**. The launcher selects the
 entrypoint; installing a CLI does not start its daemon or expose a port.
 
-Current tags: RAW `agents-v2`, BASE `tools-v3`, FULL `browser-v4`.
+Current tags: RAW `agents-v3`, BASE `tools-v4`, FULL `browser-v5`.
 Older images and saved OS snapshots are not silently modified.
 
 [Paseo](https://github.com/getpaseo/paseo) is a separate agent-management CLI,
@@ -100,13 +101,14 @@ Paseo launch choices. A future Pi plugin manager remains separate work.
 
 ## Image packaging and size
 
-The normal tier build installs pinned `@getpaseo/cli@0.15.3` from a checked-in
+The normal tier build installs pinned `@getpaseo/cli@0.15.4` from a checked-in
 transitive npm lock, using `npm ci --ignore-scripts`. A linked dependency layer is
 shared across all three runtime images; original tool foundations and old tags
 are preserved. No large speech models are downloaded.
 
-Logical sizes are approximately RAW **4.72 GB**, BASE **5.20 GB**, FULL **9.64 GB**:
-about 1.13 GB extra per logical image. This is not three independent physical
+Logical sizes are approximately RAW **5.89 GB**, BASE **6.38 GB**, FULL **10.89 GB**.
+The common release now bundles updated Pi/npm/Paseo plus Node26/uv/Claude and
+security updates; see UPDATES.md. This is not three independent physical
 copies of the dependency layer. Docker and sbx still have separate stores.
 
 `pisb-build --target all` now includes Paseo automatically. The old
@@ -121,11 +123,13 @@ for public exposure. Phones cannot reach that address directly. No relay/VPN or
 global network-policy changes are made. A port-reservation race fails rather than
 falling back to a wider bind.
 
-The pinned npm tree's implementation-time audit reported **10 affected entries:
-5 high, 2 moderate, 3 low**, including package-propagated/transitive findings in
-markdown-it/linkify-it, MCP SDK, UUID and others. These counts are not a statement
-that all findings are reachable here or that isolation fixes them. No automatic
-`npm audit fix`, downgrade, or unreviewed override was applied.
+The updated combined Pi/npm/Paseo runtime tree reports **31 affected npm entries:
+5 high, 23 moderate, 3 low, 0 critical**, including propagated/transitive findings.
+The earlier Paseo-only 0.15.3 tree had 10; these are different dependency trees,
+not evidence that the interface alone introduced every additional finding.
+Neither latest application pins nor isolation fixes all advisories. No automatic
+`npm audit fix`, downgrade, or unreviewed override was applied. See UPDATES.md and
+`.run/checks/runtime-release-audit.json` for the exact audit scope.
 
 The binary is now installed in terminal images too, but no Paseo service starts
 unless selected. Keep the interface isolated, password-protected, and off public
@@ -150,10 +154,9 @@ mode, and a common linked dependency-layer check. FULL format and browser smoke
 fixtures passed. The BASE Paseo Docker proof covers official hidden password
 input, loopback HTTP/WebSocket auth, UI, Pi catalog/RPC and exact owned cleanup.
 
-The earlier separate-image sbx proof passed real publishing, host auth,
-rendered-instruction placement and Ctrl-C removal. It is not presented as a new
-shared-tag sbx proof: after the user's cache deletion, shared images were built
-**Docker-only** and sbx was intentionally left empty pending explicit recovery.
+The updated shared tags are now imported. Current BASE's real sbx Paseo startup,
+auth, port, instruction placement and Ctrl-C removal passed. BASE/FULL real private
+Docker checks and FULL strict-HTTPS browsing passed as well.
 No real provider credential values were read and no model requests were made.
 
 ## Removal

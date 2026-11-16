@@ -21,6 +21,8 @@ CommandCode GOAT:
   sbx secret set-custom --host api.commandcode.ai --env COMMAND_CODE_API_KEY
 OpenRouter:
   sbx secret set openrouter
+DeepSeek API:
+  sbx secret set-custom --host api.deepseek.com --env DEEPSEEK_API_KEY
 OpenAI Codex legacy:
   bin/pisb-register-codex
 Claude subscription:

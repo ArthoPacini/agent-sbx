@@ -16,6 +16,8 @@ PATHS=runpy.run_path(str(Path(__file__).resolve().parent/'pisb_paths.py'))
 CODEX=runpy.run_path(str(Path(__file__).resolve().parent.parent/'bin/pisb-register-codex'))
 COMMANDCODE_ENV='COMMAND_CODE_API_KEY'
 COMMANDCODE_HOST='api.commandcode.ai'
+DEEPSEEK_ENV='DEEPSEEK_API_KEY'
+DEEPSEEK_HOST='api.deepseek.com'
 PLACEHOLDER=re.compile(r'sbx-cs-[a-zA-Z0-9_-]+')
 
 
@@ -45,18 +47,34 @@ def names():
     return data['services']|set(data['custom'].values())
 
 
-def commandcode_placeholder(data=None):
+def custom_placeholder(data,env):
     data=inventory() if data is None else data
-    value=(data or {}).get('custom',{}).get(COMMANDCODE_ENV)
+    value=(data or {}).get('custom',{}).get(env)
     return value if isinstance(value,str) and PLACEHOLDER.fullmatch(value) else None
 
 
-def commandcode_command(data=None):
+def custom_command(data,host,env):
     """Reuse the existing placeholder so an existing secret is updated in place."""
-    command=['sbx','secret','set-custom','--host',COMMANDCODE_HOST,'--env',COMMANDCODE_ENV]
-    placeholder=commandcode_placeholder(data)
+    command=['sbx','secret','set-custom','--host',host,'--env',env]
+    placeholder=custom_placeholder(data,env)
     if placeholder:command.extend(['--placeholder',placeholder])
     return command
+
+
+def commandcode_placeholder(data=None):
+    return custom_placeholder(data,COMMANDCODE_ENV)
+
+
+def commandcode_command(data=None):
+    return custom_command(data,COMMANDCODE_HOST,COMMANDCODE_ENV)
+
+
+def deepseek_placeholder(data=None):
+    return custom_placeholder(data,DEEPSEEK_ENV)
+
+
+def deepseek_command(data=None):
+    return custom_command(data,DEEPSEEK_HOST,DEEPSEEK_ENV)
 
 
 def identifier(auth,name):
@@ -67,29 +85,36 @@ def identifier(auth,name):
     return value if isinstance(value,str) and re.fullmatch(r'[a-f0-9]{32}',value) else None
 
 
-def registry_placeholder(auth):
+def registry_placeholder(auth,provider='commandcode'):
     try:data=json.loads((auth/'custom-placeholders.json').read_text())
     except (OSError,ValueError):return None
-    value=data.get('commandcode',{}).get('placeholderName') if isinstance(data,dict) else None
+    value=data.get(provider,{}).get('placeholderName') if isinstance(data,dict) else None
     return value if isinstance(value,str) and PLACEHOLDER.fullmatch(value) else None
 
 
 def sync_registry(root,data=None):
-    """Persist the live public placeholder name. Names only; never a secret value."""
+    """Persist live public placeholder names. Names only; never a secret value."""
     data=inventory() if data is None else data
     if data is None:return False
-    placeholder=commandcode_placeholder(data)
-    if not placeholder:return False
     auth=PATHS['paths'](root).auth
-    if registry_placeholder(auth)==placeholder:return False
     path=auth/'custom-placeholders.json'
-    if path.is_symlink():raise ValueError('Placeholder registry cannot be a symlink')
     current={}
     if path.exists():
-        existing=json.loads(path.read_text())
-        if isinstance(existing,dict):current=existing
-    current.setdefault('commandcode',{}).update({'host':COMMANDCODE_HOST,'env':COMMANDCODE_ENV,
-                                                 'placeholderName':placeholder})
+        if path.is_symlink():raise ValueError('Placeholder registry cannot be a symlink')
+        try:
+            existing=json.loads(path.read_text())
+            if isinstance(existing,dict):current=existing
+        except (OSError,ValueError):current={}
+    changed=False
+    for provider,host,env in (('commandcode',COMMANDCODE_HOST,COMMANDCODE_ENV),
+                              ('deepseek',DEEPSEEK_HOST,DEEPSEEK_ENV)):
+        placeholder=custom_placeholder(data,env)
+        if not placeholder:continue
+        desired={'host':host,'env':env,'placeholderName':placeholder}
+        if current.get(provider)==desired:continue
+        current.setdefault(provider,{}).update(desired)
+        changed=True
+    if not changed:return False
     path.parent.mkdir(parents=True,exist_ok=True)
     temporary=path.with_suffix('.tmp')
     temporary.write_text(json.dumps(current,indent=2)+'\n',encoding='utf-8')
@@ -121,6 +146,8 @@ def providers(root,available=None,data=None):
     add('commandcode','CommandCode GOAT',commandcode_command(data),
         [cc] if cc else [])
     add('openrouter','OpenRouter',['sbx','secret','set','openrouter'],['openrouter'])
+    ds=deepseek_placeholder(data) or registry_placeholder(auth,'deepseek')
+    add('deepseek','DeepSeek API',deepseek_command(data),[ds] if ds else [])
     codex_id=identifier(auth,'codex-placeholder-id.json')
     codex_expected=[]
     if codex_id:

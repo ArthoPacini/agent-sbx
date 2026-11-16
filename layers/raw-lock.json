@@ -1,5 +1,5 @@
 {
-  "piImage": "docker.io/sbx/pi-image@sha256:75871555d8efd03cbb6a19f920fce59298cd4d3a6c943dfa4a468d45cce83454",
+  "piImage": "docker.io/sbx/pi-image@sha256:5a626b4008d320fd504a48d9780ac9a7d29187573e0d418d49d8edfbc1ea0c95",
   "platform": "linux/arm64",
   "claudeLock": "flavors/base/claude-lock.json"
 }

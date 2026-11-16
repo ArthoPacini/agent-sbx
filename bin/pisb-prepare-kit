@@ -16,8 +16,8 @@ PROFILES = runpy.run_path(str(ROOT / 'lib/pisb_profiles.py'))
 
 def canonical_toolset(toolset):
     toolset = {'docs': 'full', 'ocr': 'full'}.get(toolset, toolset)
-    if toolset not in {'raw', 'base', 'full'}:
-        raise ValueError('toolset must be raw, base or full (docs/ocr alias full)')
+    if toolset not in {'raw', 'base', 'full', 'light'}:
+        raise ValueError('toolset must be raw, base, full or light (docs/ocr alias full)')
     return toolset
 
 
@@ -34,7 +34,10 @@ def render_spec(root: Path, flavor: str, toolset: str = 'base', image_version: s
     spec = json.loads((directory / "spec.template.json").read_text(encoding="utf-8"))
     if spec.get("schemaVersion") != "2" or spec.get("kind") != "sandbox":
         raise ValueError("this renderer currently supports v2 sandbox kits only")
-    common = (root / "agents" / "common.md").read_text(encoding="utf-8").strip()
+    if toolset == 'light' and (flavor != 'pi-commandcode' or interface != 'terminal'):
+        raise ValueError('LIGHT is Pi-only and terminal-only; no Docker, Claude or Paseo')
+    common_file = 'common-light.md' if toolset == 'light' else 'common.md'
+    common = (root / "agents" / common_file).read_text(encoding="utf-8").strip()
     profile = spec.setdefault("agentInstructions", {})
     profile.setdefault("filename", "AGENTS.md")
     fragments = [common]
@@ -42,7 +45,7 @@ def render_spec(root: Path, flavor: str, toolset: str = 'base', image_version: s
         tier = json.loads((root / 'layers/tiers.json').read_text(encoding='utf-8'))[toolset]
         spec['sandbox']['image'] = IMAGES['resolve'](root,toolset,image_version)['image']
         for filename in tier['instructions']:
-            if filename not in {'tools-raw.md', 'tools-base.md', 'tools-full.md'}:
+            if filename not in {'tools-raw.md', 'tools-base.md', 'tools-full.md', 'tools-light.md'}:
                 raise ValueError('Unexpected capability fragment')
             fragments.append((root / 'agents' / filename).read_text(encoding='utf-8').strip())
         if toolset != 'base':spec['name'] += '-' + toolset
@@ -99,7 +102,7 @@ def prepare(root: Path, flavor: str, toolset: str = 'base', image_version: str =
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("flavor", help="flavour directory, for example pi-tools")
-    parser.add_argument('--tools', default='base', choices=['raw', 'base', 'full', 'docs', 'ocr'])
+    parser.add_argument('--tools', default='base', choices=['raw', 'base', 'full', 'light', 'docs', 'ocr'])
     parser.add_argument('--image-version',default='pinned')
     parser.add_argument('--profile',default='none')
     parser.add_argument('--interface',default='terminal',choices=['terminal','paseo'])

@@ -28,10 +28,9 @@ available." That is authentication, not a missing or wrong extension. Store the
 key on the host with `pisb auth`; the guest entrypoint also prints a warning when
 the variable is absent.
 
-Package provenance is `patlux/pi-commandcode-provider`. The image pins **0.7.3**
-(the audited version); npm's current release is 0.8.0, which requires Provider API
-entitlement and drops the old fallback transport. Upgrading is a deliberate,
-separate change requiring a new audit, lock update, image build, and live test.
+Package provenance is `patlux/pi-commandcode-provider`. The current image pins **0.8.4**, which requires Provider API entitlement and
+drops the old internal fallback transport. The release uses Pi1.5.2; package
+provenance, artifact hashes and update scope are recorded in UPDATES.md.
 
 ## Where packages can live
 
@@ -47,13 +46,8 @@ shared.
 
 ## Add a plugin to one project
 
-Inside a running Pi session, in the project directory:
-
-```text
-/login                     # only if the provider needs host credentials; usually not needed
-```
-
-Then from the guest shell (or ask Pi to run it):
+From a guest shell in the project directory (or ask Pi to run it). In sbx mode,
+configure provider credentials with host-side `pisb auth`, never guest `/login`:
 
 ```sh
 pi install --local --approve npm:@scope/pi-package@1.2.3
@@ -70,7 +64,7 @@ remove:
 pi remove --local --approve npm:@scope/pi-package
 ```
 
-Use `--global`/no `--local` only for a throwaway guest-scope install; it
+Omit `--local` only for a guest-user-scope install; it
 disappears when the disposable guest is removed.
 
 ## Try one for a single invocation

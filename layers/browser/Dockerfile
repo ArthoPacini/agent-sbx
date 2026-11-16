@@ -4,16 +4,17 @@ FROM ${FULL_IMAGE}
 USER root
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pisb-browsers \
     PUPPETEER_SKIP_DOWNLOAD=1 \
-    PUPPETEER_EXECUTABLE_PATH=/opt/pisb-browsers/chromium-1248/chrome-linux-arm64/chrome
+    PUPPETEER_EXECUTABLE_PATH=/opt/pisb-browsers/chromium-current
 COPY requirements.lock /opt/pisb-browser/requirements.lock
 RUN uv pip install --python /opt/pisb-full/venv/bin/python --require-hashes --only-binary :all: \
       -r /opt/pisb-browser/requirements.lock \
     && /opt/pisb-full/venv/bin/python -m playwright install --with-deps chromium \
+    && /opt/pisb-full/venv/bin/python -c 'from playwright.sync_api import sync_playwright; from pathlib import Path; p=sync_playwright().start(); Path("/opt/pisb-browsers/chromium-current").symlink_to(p.chromium.executable_path); p.stop()' \
     && apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libnss3-tools \
     && rm -rf /var/lib/apt/lists/* \
     && chmod -R a+rX /opt/pisb-browsers \
-    && npm install -g @mermaid-js/mermaid-cli@12.2.0 \
+    && npm install -g --ignore-scripts @mermaid-js/mermaid-cli@12.2.0 \
     && mv /usr/local/share/npm-global/bin/mmdc /usr/local/share/npm-global/bin/mmdc-real
 COPY --chmod=0755 pisb-browser /usr/local/bin/pisb-browser
 COPY --chmod=0644 puppeteer.json /opt/pisb-browser/puppeteer.json

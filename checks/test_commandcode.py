@@ -48,6 +48,7 @@ class CommandCodeTests(unittest.TestCase):
         self.assertIn('codex-bootstrap.mjs',entrypoint[2])
         self.assertTrue(entrypoint[2].endswith('fi; exec pi \"$@\"'))
         self.assertIn('COMMAND_CODE_API_KEY',entrypoint[2])
+        self.assertIn('DEEPSEEK_API_KEY',entrypoint[2])
         self.assertNotIn('--extension',entrypoint[2])
         self.assertNotIn('PISB_',entrypoint[2])
         # Guard must be syntactically valid shell and must exec pi in both cases.
@@ -55,12 +56,12 @@ class CommandCodeTests(unittest.TestCase):
         for value in ('', 'PUBLIC_SYNTHETIC_ONLY'):
             script=entrypoint[2].replace('codex-bootstrap.mjs','true').replace('exec pi \"$@\"','echo EXEC_PI')
             result=sp.run(['bash','-c',script],capture_output=True,text=True,env={**__import__('os').environ,
-                           'COMMAND_CODE_API_KEY':value})
+                           'COMMAND_CODE_API_KEY':value,'DEEPSEEK_API_KEY':value})
             self.assertEqual(result.returncode,0,result.stderr)
             self.assertIn('EXEC_PI',result.stdout)
             self.assertEqual('missing' in result.stderr, not value)
         self.assertNotIn('--api-key',entrypoint[2])
-        self.assertEqual(spec['sandbox']['image'], 'docker.io/local/agent-sbx-base:tools-v3')
+        self.assertEqual(spec['sandbox']['image'], 'docker.io/local/agent-sbx-base:tools-v4')
         self.assertNotIn('resources', spec['sandbox'])
         self.assertNotIn('environment', spec)
         self.assertNotIn('volumes', spec)
@@ -81,6 +82,7 @@ class CommandCodeTests(unittest.TestCase):
         self.assertEqual([c['service'] for c in spec['credentials']], ['openrouter'])
         self.assertFalse(spec['credentials'][0]['required'])
         self.assertIn('api.commandcode.ai:443', spec['permissions']['network']['allow'])
+        self.assertIn('api.deepseek.com:443', spec['permissions']['network']['allow'])
         self.assertFalse(any('*' in host for host in spec['permissions']['network']['allow']))
 
     def test_context_is_environment_only_and_shared_with_claude(self):

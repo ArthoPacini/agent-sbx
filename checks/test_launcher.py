@@ -32,7 +32,7 @@ class LauncherTests(unittest.TestCase):
         with temp:
             choices=CATALOG['choices'](root,'base')
             self.assertEqual(len(choices),1);self.assertEqual(choices[0]['id'],'pinned')
-            self.assertEqual(choices[0]['image'],'docker.io/local/agent-sbx-base:tools-v3')
+            self.assertEqual(choices[0]['image'],'docker.io/local/agent-sbx-base:tools-v4')
 
     def test_only_verified_loaded_same_tier_local_versions_are_offered(self):
         temp,root=self.fake_root()
@@ -62,6 +62,8 @@ class LauncherTests(unittest.TestCase):
         self.assertIn('--agent',command);self.assertNotIn('--provider',command)
         command=LAUNCHER['launch_command'](ROOT,ROOT/'checks/codex-project','raw','chatgpt',native_args=['--no-tools'])
         self.assertEqual(command[-2:],['--','--no-tools']);self.assertIn('codex',command)
+        command=LAUNCHER['launch_command'](ROOT,ROOT/'checks/base-audit-project','base','deepseek')
+        self.assertEqual(command[command.index('--provider')+1],'deepseek')
 
     def test_update_plan_does_not_upgrade_host_kernel_or_application_pins(self):
         plan=UPDATER['update_plan'](ROOT,'base')

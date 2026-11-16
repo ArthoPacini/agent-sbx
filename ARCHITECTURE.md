@@ -3,16 +3,24 @@
 ## Implemented and verified
 
 - **Agent:** Pi or native Claude Code, distinct processes/UIs. Native Claude is not a Pi provider.
-- **Pi provider:** CommandCode GOAT, OpenRouter, existing OpenAI Codex LEGACY subscription; switch inside Pi with /model without restarting/logging in.
+- **Pi provider:** CommandCode GOAT, OpenRouter, direct DeepSeek API, existing OpenAI Codex LEGACY subscription; switch inside Pi with /model without restarting/logging in.
 - **Toolset:** RAW -> BASE -> FULL are built cumulative images. Each tier supports BOTH agents and every Pi provider. FULL includes docs/data/OCR/media, plus Playwright/Chromium, not LibreOffice/TeX/cloud/large ASR models. See layers/README.md.
-- **Interface:** terminal by default, or experimental direct-local Paseo for Pi. Paseo0.15.3 is installed in every current tier but only started/published when selected; the image is identical across interfaces.
+- **Interface:** terminal by default, or experimental direct-local Paseo for Pi. Paseo0.15.4 is installed in RAW/BASE/FULL; LIGHT is Pi terminal only. Paseo is only started/published when selected; the image is identical across interfaces.
 - **Availability:** saved verification history is not cache inventory. The picker queries sbx, hides deleted refreshes, and offers explicit confirmed import/build recovery. Every launcher rechecks before session writes. See IMAGES.md.
 - Default remains **Pi + CommandCode GOAT + basic tools**.
 - Every launch is new local UUID + --rm, 10 CPUs/24 GiB by default. Only intended project files shared at their original absolute path; guest state discarded.
 
-## One physical image per tier (three total)
+## Ordinary Docker is a separate backend
 
-Current registry layers/tiers.json: raw local/agent-sbx-raw:agents-v2, base local/agent-sbx-base:tools-v3 (default), full local/agent-sbx-full:browser-v4. Model/agent binaries and auth are identical across tiers. The final tags package preserved tool foundations plus one shared linked Paseo dependency layer; toolsets are cumulative in content, without rebuilding a new literal FROM chain.
+`pidc`/`pidcl` provide Alpine LIGHT, Debian BASE (default), and Debian FULL. They
+share the updated Pi/npm/Claude release pins but never inherit sbx images,
+credential proxies or nested Docker. Only the selected native profile is mounted
+RW. Real profiles were not tested; fixture write-through, UID, caches, extensions,
+and both FULL browser/document stacks passed. See DOCKER.md and UPDATES.md.
+
+## One physical image per tier (three standard plus Alpine LIGHT)
+
+Current registry layers/tiers.json: raw local/agent-sbx-raw:agents-v3, base local/agent-sbx-base:tools-v4 (default), full local/agent-sbx-full:browser-v5, and Pi-only light local/agent-sbx-light:alpine-v1. Standard tiers share the same model/agent binaries and auth; LIGHT omits Claude/Paseo/private Docker while keeping sbx's host-managed credential architecture. The final tags package preserved tool foundations plus one shared linked Paseo dependency layer; toolsets are cumulative in content, without rebuilding a new literal FROM chain.
 
 Docker and sbx stores are independent. Skipping a Docker rebuild must not skip a missing sbx import. `--build-only` intentionally leaves sbx unchanged; historical snapshots are restored exactly, never reconstructed/relabelled from audit metadata. The following original shared image is historical foundation provenance:
 
@@ -39,6 +47,7 @@ Current additional selectors: `pisb --tools raw`, `pisb` (base), `pisb --tools f
 ```sh
 pisb                              # Pi / CommandCode / base
 pisb --provider openrouter        # Same image / other initial Pi model
+pisb --provider deepseek          # Direct DeepSeek API key (DEEPSEEK_API_KEY)
 pisb --provider chatgpt           # Existing legacy openai-codex OAuth
 pisb --provider codex             # Same Pi profile, not another binary
 pisb --agent claude               # Native CLI / Claude subscription / same base
@@ -48,7 +57,7 @@ pisb --tools docs                 # Alias for FULL, now ready
 
 These are OUR launcher options, not sbx experimental model/platform features. Native agent args after --; no experimental sbx setting enabled. Pi provider/thinking flags cannot be applied to native Claude, which has its own model/effort. Native auth-policy/bare/debug/cloud/background/login/install overrides are blocked in this disposable subscription profile.
 
-Nine-field defaults.json holds default Pi provider, three Pi model IDs, native Claude model/effort, Pi thinking and shared resources. Agent/toolset default remains Pi/base, chosen per launch with selectors. Current GPT-6.1 Sol/Claude models cannot universally turn thinking off; capabilities matter.
+Ten-field defaults.json holds default Pi provider, four Pi model IDs, native Claude model/effort, Pi thinking and shared resources. Agent/toolset default remains Pi/base, chosen per launch with selectors. Current GPT-6.1 Sol/Claude models cannot universally turn thinking off; capabilities matter.
 
 Thin profiles reference the SAME image:
 

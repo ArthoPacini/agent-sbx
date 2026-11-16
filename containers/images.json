@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "platform": "linux/arm64",
+  "images": {
+    "base": {
+      "parent": "release:nodeDebian",
+      "agents": [
+        "pi",
+        "claude"
+      ],
+      "description": "BASE: Debian slim, Pi + Claude, coding utilities (default)"
+    },
+    "light": {
+      "parent": "release:nodeAlpine",
+      "agents": [
+        "pi"
+      ],
+      "description": "LIGHT: Alpine, Pi only, minimal shell/git/search tools"
+    },
+    "full": {
+      "parent": "base",
+      "agents": [
+        "pi",
+        "claude"
+      ],
+      "description": "FULL: BASE + documents, data, OCR, media, diagrams and Chromium"
+    }
+  },
+  "runtimeLock": "config/runtime-lock.json"
+}

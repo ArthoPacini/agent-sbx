@@ -17,7 +17,7 @@ class BrowserLayerTests(unittest.TestCase):
             for tier in ('raw','base','full'):
                 spec=RENDERER['render_spec'](ROOT,flavor,tier)
                 self.assertEqual('pisb-browser' in spec['agentInstructions']['content'],tier=='full')
-                if tier=='full':self.assertEqual(spec['sandbox']['image'],'docker.io/local/agent-sbx-full:browser-v4')
+                if tier=='full':self.assertEqual(spec['sandbox']['image'],'docker.io/local/agent-sbx-full:browser-v5')
 
     def test_proxy_options_do_not_leak_credentials_into_server_url(self):
         with patch.dict(os.environ,{'HTTPS_PROXY':'http://fake-user:FAKE_PASSWORD@127.0.0.1:3128','NO_PROXY':'localhost,127.0.0.1'},clear=True):
@@ -30,7 +30,7 @@ class BrowserLayerTests(unittest.TestCase):
 
     def test_browser_pin_cache_and_tls_policy(self):
         lock=(ROOT/'layers/browser/requirements.lock').read_text()
-        self.assertIn('playwright==1.64.1',lock);self.assertIn('--hash=sha256:',lock)
+        self.assertIn('playwright==1.65.2',lock);self.assertIn('--hash=sha256:',lock)
         recipe=(ROOT/'layers/browser/Dockerfile').read_text()
         self.assertIn('PLAYWRIGHT_BROWSERS_PATH=/opt/pisb-browsers',recipe)
         self.assertIn('install --with-deps chromium',recipe)
@@ -53,8 +53,8 @@ class BrowserLayerTests(unittest.TestCase):
             self.assertIn(name+'() {',module)
             self.assertIn('pisb-run" '+handler+' "$@"',module)
         rawbase=json.loads((ROOT/'layers/tiers.json').read_text())
-        self.assertEqual(rawbase['raw']['image'],'docker.io/local/agent-sbx-raw:agents-v2')
-        self.assertEqual(rawbase['base']['image'],'docker.io/local/agent-sbx-base:tools-v3')
+        self.assertEqual(rawbase['raw']['image'],'docker.io/local/agent-sbx-raw:agents-v3')
+        self.assertEqual(rawbase['base']['image'],'docker.io/local/agent-sbx-base:tools-v4')
 
 
 if __name__=='__main__':unittest.main()

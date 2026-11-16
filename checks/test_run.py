@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 RUNNER = runpy.run_path(str(ROOT / 'bin/pisb-run'))
 DEFAULTS = {'provider': 'commandcode', 'model': 'openrouter/deepseek/deepseek-v4-flash',
             'commandcode_model': 'commandcode/deepseek/deepseek-v4-flash',
+            'deepseek_model': 'deepseek/deepseek-flash',
             'chatgpt_model': 'openai-codex/gpt-6.1-sol', 'claude_model': 'sonnet', 'claude_effort': 'low',
             'thinking': 'off', 'cpus': 10, 'memory': '24g'}
 
@@ -79,8 +80,23 @@ class LauncherTests(unittest.TestCase):
             self.command(['--model','openai/gpt-6.1-sol'],flavor='pi')
 
     def test_bare_vendor_model_gets_selected_provider_prefix(self):
-        command = self.command(['--provider', 'commandcode', '--model', 'deepseek/deepseek-v4-flash'])
-        self.assertEqual(command[-2:], ['--model', DEFAULTS['commandcode_model']])
+        command = self.command(['--provider', 'commandcode', '--model', 'moonshot/kimi-k2'])
+        self.assertEqual(command[-2:], ['--model', 'commandcode/moonshot/kimi-k2'])
+
+    def test_deepseek_api_provider_uses_its_own_default_model(self):
+        settings = {**DEFAULTS, 'provider': 'deepseek'}
+        self.assertEqual(self.value(self.command(flavor='pi', defaults=settings), '--model'),
+                         DEFAULTS['deepseek_model'])
+        command = self.command(['--provider', 'deepseek'], flavor='pi')
+        self.assertEqual(self.value(command, '--model'), DEFAULTS['deepseek_model'])
+        self.assertEqual(RUNNER['parse_selection']('pi', ['--provider', 'deepseek'], DEFAULTS)['provider'],
+                         'deepseek')
+
+    def test_fully_qualified_deepseek_model_infers_provider(self):
+        command = self.command(['--model', 'deepseek/deepseek-flash'], flavor='pi')
+        self.assertEqual(command[-2:], ['--model', 'deepseek/deepseek-flash'])
+        with self.assertRaisesRegex(ValueError, 'does not match'):
+            self.command(['--provider', 'openrouter', '--model', 'deepseek/deepseek-flash'], flavor='pi')
 
     def test_mismatched_friendly_provider_model_is_rejected(self):
         with self.assertRaisesRegex(ValueError, 'does not match'):
@@ -181,6 +197,8 @@ class LauncherTests(unittest.TestCase):
             root = Path(temporary)
             (root / 'defaults.json').write_text(json.dumps({**DEFAULTS, 'commandcode_model': 'openrouter/wrong'}))
             with self.assertRaisesRegex(ValueError, 'commandcode/ provider prefix'): RUNNER['load_defaults'](root)
+            (root / 'defaults.json').write_text(json.dumps({**DEFAULTS, 'deepseek_model': 'openrouter/wrong'}))
+            with self.assertRaisesRegex(ValueError, 'deepseek/ provider prefix'): RUNNER['load_defaults'](root)
 
     def test_workspace_guard_uses_paths_not_secret_contents(self):
         scratch = ROOT / '.run/checks'; scratch.mkdir(parents=True, exist_ok=True)

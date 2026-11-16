@@ -1,21 +1,52 @@
 # agent-sbx
 
+Two explicit runtimes live in this repository:
+
+| Command | Runtime | Credentials |
+| --- | --- | --- |
+| `pisb` / `pisbl` | Docker Sandboxes | host proxy; no host agent config mounts |
+| `pidc` / `pidcl` | ordinary Docker containers | selected host `.pi` or `.claude` profile shared RW |
+
+## Plain Docker: pidc
+
+BASE (Debian slim, Pi + Claude) is default; LIGHT is Alpine/Pi-only; FULL adds
+coding checks, documents/data/PDF/OCR/media/diagrams and Chromium. No Docker
+access inside the container, no sbx proxy, no Paseo. A separate container-specific
+instruction chain is appended without rewriting host instructions. This is a
+**trusted-project mode**: real profile credentials/settings are accessible to the
+agent, unlike sbx placeholders.
+
+```sh
+# From this checkout, without changing your existing alias:
+python3 bin/pidc-build --image all --yes
+python3 bin/pidcl /path/to/project
+python3 bin/pidc /path/to/project --dry-run
+```
+
+The installer now ships `pidc`, `pidcl`, and `pidc-build`. Your old `pidc` alias
+still shadows the new command until its separate activation diff is approved.
+See [DOCKER.md](DOCKER.md) for mounts, authentication portability, Linux cache
+isolation, image pins, tests and activation. The sections below describe **sbx**.
+
+## Docker Sandboxes: pisb
+
 Disposable Docker Sandboxes for coding agents. One project is shared with the guest. Credentials stay on the host. Guest packages, containers, and settings disappear when the agent exits.
 
 ## What you get
 
 | Tier | Command | Image | Use |
 | --- | --- | --- | --- |
-| RAW | `pisbr` | `agent-sbx-raw:agents-v2` | Agents, private Docker, baseline tools |
-| BASE | `pisb` | `agent-sbx-base:tools-v3` | Raw plus small coding utilities |
-| FULL | `pisbf` | `agent-sbx-full:browser-v4` | Base plus documents, OCR, media, browser |
+| RAW | `pisbr` | `agent-sbx-raw:agents-v3` | Agents, private Docker, baseline tools |
+| BASE | `pisb` | `agent-sbx-base:tools-v4` | Raw plus small coding utilities |
+| FULL | `pisbf` | `agent-sbx-full:browser-v5` | Base plus documents, OCR, media, browser |
+| LIGHT | `pisb --tools light` | `agent-sbx-light:alpine-v1` | Alpine; Pi terminal only, **no Docker/Paseo/Claude** |
 
-Both agents work on every tier:
+Both agents work on RAW/BASE/FULL (LIGHT is Pi-only):
 
-- Pi with CommandCode, OpenRouter, or the existing OpenAI Codex legacy login
+- Pi with CommandCode, OpenRouter, direct DeepSeek API, or the existing OpenAI Codex legacy login
 - Native Claude Code with a Claude subscription
 
-The same tier image is shared by both agents and both interfaces. Paseo is installed in each current tier but only started when selected. Pi and Claude receive identical environment instructions; only `AGENTS.md` versus `CLAUDE.md` differs.
+RAW/BASE/FULL share each tier image between agents/interfaces, with Paseo installed but only started when selected. LIGHT is a smaller, separate terminal-only Alpine preset. Pi and Claude receive identical environment instructions; only `AGENTS.md` versus `CLAUDE.md` differs.
 
 ## Requirements
 
@@ -46,7 +77,7 @@ pisb-build --dry-run --target all
 pisb-build --target all --yes
 ```
 
-The first build is network-heavy and downloads several GB. Existing Docker builds are skipped, but missing sbx images are still imported. `--target raw`, `base`, or `full` selects a complete tier; `browser` aliases FULL. All current tiers include pinned Paseo, with no host npm install. See [IMAGES.md](IMAGES.md) for cache recovery and build-only/import-only options.
+The first build is network-heavy and downloads several GB. Existing Docker builds are skipped, but missing sbx images are still imported. `--target raw`, `base`, or `full` selects a complete tier; `browser` aliases FULL. RAW/BASE/FULL include pinned Paseo; LIGHT does not. No host npm install is needed. See [IMAGES.md](IMAGES.md) for cache recovery and build-only/import-only options.
 
 If `~/.local/bin` is not on `PATH`, add it to your shell profile:
 
@@ -77,6 +108,7 @@ There is no host-side add-on toggle list yet. See [PLUGINS.md](PLUGINS.md).
 | --- | --- |
 | CommandCode GOAT | `sbx secret set-custom --host api.commandcode.ai --env COMMAND_CODE_API_KEY` |
 | OpenRouter | `sbx secret set openrouter` |
+| DeepSeek API | `sbx secret set-custom --host api.deepseek.com --env DEEPSEEK_API_KEY` |
 | OpenAI Codex legacy subscription | `bin/pisb-register-codex` |
 | Claude subscription | `bin/pisb-claude-setup` |
 
@@ -91,6 +123,7 @@ pisb                    # BASE, Pi + CommandCode
 pisbr                   # RAW
 pisbf                   # FULL, with browser and document tools
 pisb --provider openrouter
+pisb --provider deepseek
 pisb --provider codex
 pisb --agent claude
 pisbl                   # interactive picker
@@ -101,6 +134,7 @@ Common options before `--`:
 ```sh
 pisb --cpus 4 --memory 8g
 pisb --tools full
+pisb --tools light          # Alpine; no private Docker or Paseo
 pisb --profile coding
 pisb --sessions off
 ```
@@ -113,6 +147,14 @@ pisb --agent claude -- -c
 ```
 
 Each launch gets a fresh UUID name and is removed on exit. The project is mounted at its original path. Only project files and saved sessions persist.
+
+## Updated release
+
+Image-managed pins now include Node26, npm12.2.2, Pi1.5.2, Claude2.1.325,
+CommandCode0.8.4, Paseo0.15.4, uv0.13.8 and Playwright1.65.2. OS and Python locks
+were refreshed; existing images and native profiles were not rewritten. See
+[UPDATES.md](UPDATES.md) for compatibility, verification and plugin-cache details.
+Restart into a current pinned image to use it; running agents keep their old image.
 
 ## Image cache and recovery
 
@@ -230,7 +272,9 @@ Purge preserves the source checkout, project `.pisb` sessions, unlisted secrets/
 
 ## More documentation
 
-- [AUTH.md](AUTH.md) — provider login, credential checks, removal
+- [UPDATES.md](UPDATES.md) — current release, FULL/Alpine capabilities and verified updates
+- [DOCKER.md](DOCKER.md) — ordinary Docker backend, installer and legacy alias migration
+- [AUTH.md](AUTH.md) — sbx provider login, credential checks, removal
 - [PASEO.md](PASEO.md) — bundled Paseo, optional direct-local interface, tested limits
 - [IMAGES.md](IMAGES.md) — live image availability and explicit cache recovery
 - [PLUGINS.md](PLUGINS.md) — bundled CommandCode, adding/removing Pi packages

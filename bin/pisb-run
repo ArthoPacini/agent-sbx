@@ -16,8 +16,10 @@ PROFILES = runpy.run_path(str(ROOT / 'lib/pisb_profiles.py'))
 PASEO = runpy.run_path(str(ROOT / 'lib/pisb_paseo.py'))
 CACHE = runpy.run_path(str(ROOT / 'lib/pisb_image_cache.py'))
 THINKING_LEVELS = {"off", "minimal", "low", "medium", "high", "xhigh", "max"}
-PROVIDER_FIELDS = {"commandcode": "commandcode_model", "openrouter": "model", "chatgpt": "chatgpt_model"}
-PROVIDER_PREFIXES = {"commandcode": "commandcode", "openrouter": "openrouter", "chatgpt": "openai-codex"}
+PROVIDER_FIELDS = {"commandcode": "commandcode_model", "openrouter": "model",
+                   "deepseek": "deepseek_model", "chatgpt": "chatgpt_model"}
+PROVIDER_PREFIXES = {"commandcode": "commandcode", "openrouter": "openrouter",
+                     "deepseek": "deepseek", "chatgpt": "openai-codex"}
 RUNTIME_KIT = "pi-commandcode"  # Pi profile; both profiles use the same shared image.
 NATIVE_EFFORTS = {'low', 'medium', 'high', 'xhigh', 'max'}
 HOST_BROKER_DEPENDENCIES = (Path('/opt/homebrew/bin/node'),
@@ -31,9 +33,11 @@ HELP = """Usage: pisb [PATH] [launcher/sbx options] [-- NATIVE_AGENT_ARGS...]
 
 Launcher options (consumed here, NOT forwarded as sbx model features):
   --agent pi|claude                Pi or native Claude Code; subscription auth is verified
-  --provider commandcode|openrouter|chatgpt
+  --provider commandcode|openrouter|deepseek|chatgpt
+                                   deepseek uses a direct DeepSeek API key;
                                    chatgpt uses verified legacy OAuth inside Pi; codex is an alias
-  --tools raw|base|full            docs/ocr are aliases for full; all three tiers are cached
+  --tools light|raw|base|full      LIGHT is Alpine/Pi terminal only, no Docker/Paseo
+                                   docs/ocr are aliases for full
   --interface terminal|paseo       default terminal; Paseo is optional, Pi-only, direct-local
   --paseo-port auto|PORT           host loopback port (1024..65535); default auto
   --paseo-web-ui on|off            serve bundled browser UI (default on)
@@ -82,10 +86,12 @@ def validate_model(model, field="model"):
 
 def load_defaults(root: Path) -> dict:
     data = json.loads(PATHS['paths'](root).defaults.read_text(encoding='utf-8'))
-    if not isinstance(data, dict) or set(data) != {"provider", "model", "commandcode_model", "chatgpt_model", "claude_model", "claude_effort", "thinking", "cpus", "memory"}:
-        raise ValueError("defaults.json needs provider, model, commandcode_model, chatgpt_model, claude_model, claude_effort, thinking, cpus and memory only; never credentials")
+    fields = {"provider", "model", "commandcode_model", "deepseek_model", "chatgpt_model",
+              "claude_model", "claude_effort", "thinking", "cpus", "memory"}
+    if not isinstance(data, dict) or set(data) != fields:
+        raise ValueError("defaults.json needs provider, model, commandcode_model, deepseek_model, chatgpt_model, claude_model, claude_effort, thinking, cpus and memory only; never credentials")
     if not isinstance(data["provider"], str) or data["provider"] not in PROVIDER_FIELDS:
-        raise ValueError("default provider must be commandcode, openrouter or chatgpt")
+        raise ValueError("default provider must be commandcode, openrouter, deepseek or chatgpt")
     for provider, field in PROVIDER_FIELDS.items():
         validate_model(data[field], field)
         if not data[field].startswith(PROVIDER_PREFIXES[provider] + "/"):
@@ -178,9 +184,11 @@ def parse_selection(flavor: str, arguments: list[str], defaults: dict) -> dict:
     if selection["agent"] not in {"pi", "claude"}:
         raise ValueError("agent must be pi or claude")
     if selection["provider"] not in PROVIDER_FIELDS:
-        raise ValueError("provider must be commandcode, openrouter or chatgpt (Pi OpenAI-account profile)")
-    if selection['toolset'] not in {'raw', 'base', 'full'}:
-        raise ValueError('tools must be raw, base or full (docs/ocr alias full)')
+        raise ValueError("provider must be commandcode, openrouter, deepseek or chatgpt (Pi OpenAI-account profile)")
+    if selection['toolset'] not in {'raw', 'base', 'full', 'light'}:
+        raise ValueError('tools must be light, raw, base or full (docs/ocr alias full)')
+    if selection['toolset']=='light' and (selection['agent']!='pi' or selection['interface']!='terminal'):
+        raise ValueError('LIGHT is Pi-only and terminal-only; no Docker, Claude or Paseo')
     if len(selection["workspaces"]) > 1:
         raise ValueError("pass only ONE project workspace")
     if selection['agent'] == 'claude':
@@ -229,7 +237,7 @@ def parse_selection(flavor: str, arguments: list[str], defaults: dict) -> dict:
 
 
 def ensure_supported(selection: dict):
-    if selection['toolset'] not in {'raw', 'base', 'full'}:
+    if selection['toolset'] not in {'raw', 'base', 'full', 'light'}:
         raise ValueError('Unknown tool tier; no sandbox started')
     if selection.get('interface') == 'paseo':
         extra, _, _ = sandbox_options(selection['sandbox_args'], {'cpus': 1, 'memory': '1g'})

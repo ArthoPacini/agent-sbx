@@ -2,7 +2,7 @@
 
 Current images/guidance are selected via raw/base/full registry layers/tiers.json; both agents work in each tier. Base is default; FULL now includes docs/data/OCR/media. The original foundation history below remains provenance. See ../../layers/README.md.
 
-This Pi profile uses the VERIFIED SHARED Pi+Claude base: tools, pinned CC extension, native OpenRouter/OpenAI legacy providers and Claude Code binary. Bare pisb defaults to CommandCode, --provider openrouter and pisb-tools select OpenRouter, and pisb-commandcode remains a GOAT shortcut. The original shared foundation was docker.io/local/agent-sbx-base:pi-1.4.0-claude-2.1.317. Current versioned tiers bundle Paseo and use live sbx availability checks; terminal/Paseo share a tier image. See ../../IMAGES.md.
+This Pi profile uses the VERIFIED SHARED Pi+Claude base: tools, pinned CC extension, native OpenRouter/DeepSeek/OpenAI legacy providers and Claude Code binary. Bare pisb defaults to CommandCode, --provider openrouter and pisb-tools select OpenRouter, and pisb-commandcode remains a GOAT shortcut. The original shared foundation was docker.io/local/agent-sbx-base:pi-1.4.0-claude-2.1.317. Current versioned tiers bundle Paseo and use live sbx availability checks; terminal/Paseo share a tier image. See ../../IMAGES.md.
 
 ## Use now, from your project folder
 
@@ -14,7 +14,7 @@ pisb-commandcode
 
 This creates a fresh 10-CPU/24-GiB sandbox and removes it when Pi exits. Resource overrides go before `--`; Pi overrides go after it. No host ~/.pi mount or sandbox `/login`.
 
-Edit defaults.json: provider chooses bare pisb's default; commandcode_model, model and chatgpt_model hold each profile's default model. Thinking/CPU/RAM remain shared. Friendly launcher selectors and model/thinking overrides now work BEFORE --; native Pi arguments go after it. ChatGPT/codex now selects verified legacy OAuth inside Pi, and is also available with /model. The renderer injects only guest bootstrap code and SSE settings; the OAuth facade contains fabricated values only. Native Claude is verified/enabled as a separate agent; docs/ocr now alias the FULL tool tier. See [CODEX_ACCOUNT.md](../../CODEX_ACCOUNT.md).
+Edit defaults.json: provider chooses bare pisb's default; commandcode_model, model, deepseek_model and chatgpt_model hold each profile's default model. Thinking/CPU/RAM remain shared. Friendly launcher selectors and model/thinking overrides now work BEFORE --; native Pi arguments go after it. ChatGPT/codex now selects verified legacy OAuth inside Pi, and is also available with /model. The renderer injects only guest bootstrap code and SSE settings; the OAuth facade contains fabricated values only. Native Claude is verified/enabled as a separate agent; docs/ocr now alias the FULL tool tier. See [CODEX_ACCOUNT.md](../../CODEX_ACCOUNT.md).
 
 ## Verified
 

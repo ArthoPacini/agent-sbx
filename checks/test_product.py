@@ -61,11 +61,14 @@ class ProductTests(unittest.TestCase):
 
     def test_purge_plan_lists_only_exact_generated_secrets_and_tags(self):
         self.install();auth=self.layout.auth;auth.mkdir(parents=True,exist_ok=True)
-        (auth/'custom-placeholders.json').write_text(json.dumps({'commandcode':{'host':'api.commandcode.ai','env':'COMMAND_CODE_API_KEY','placeholderName':'sbx-cs-FAKE1234'}}))
+        (auth/'custom-placeholders.json').write_text(json.dumps({
+            'commandcode':{'host':'api.commandcode.ai','env':'COMMAND_CODE_API_KEY','placeholderName':'sbx-cs-FAKE1234'},
+            'deepseek':{'host':'api.deepseek.com','env':'DEEPSEEK_API_KEY','placeholderName':'sbx-cs-FAKEDS5678'}}))
         (auth/'codex-placeholder-id.json').write_text(json.dumps({'version':1,'id':'a'*32}))
         (auth/'claude-placeholder-id.json').write_text(json.dumps({'version':1,'id':'b'*32}))
         names=INSTALL['public_secret_names'](ROOT,self.env)
         self.assertIn('sbx-cs-FAKE1234',names)
+        self.assertIn('sbx-cs-FAKEDS5678',names)
         self.assertIn('sk-ant-oat01-pisb-'+'b'*32,names)
         self.assertTrue(any(n.startswith('eyJ') for n in names))
         self.assertNotIn('openrouter',names)

@@ -28,8 +28,9 @@ recovery action. It does not display deleted refreshes as cached or silently
 repopulate the cache. Backend/login failures are reported as unknown/error, not
 misrepresented as cached or empty.
 
-Terminal and Paseo use the same current tier images. Paseo is installed but only
-started/published when selected. Legacy refreshes without Paseo are terminal-only;
+RAW/BASE/FULL use the same current tier images for terminal and Paseo. Paseo is
+installed but only started/published when selected. Alpine LIGHT is Pi terminal
+only, without Docker/Paseo/Claude, and has no APT-refresh action. Legacy refreshes without Paseo are terminal-only;
 new refreshes inherit the bundled binary and record its version.
 
 Availability is checked again immediately before launch, for **both** interfaces,
@@ -50,6 +51,7 @@ pisb-build --target all --yes
 
 From a source/Stow checkout, use `python3 bin/pisb-build` instead.
 `--target full` means the complete FULL runtime, including browser and Paseo.
+`--target light` builds/imports the separate Alpine Pi-only preset; `all` includes it.
 `--target browser` remains an alias for FULL. `--target paseo --tier T` is a
 compatibility alias for building the shared tier, not a separate image.
 
@@ -85,9 +87,10 @@ secret access, or global policy change is performed by recovery.
 
 | Tier | Tag | Logical size |
 | --- | --- | --- |
-| RAW | `docker.io/local/agent-sbx-raw:agents-v2` | 4.72 GB |
-| BASE | `docker.io/local/agent-sbx-base:tools-v3` | 5.20 GB |
-| FULL | `docker.io/local/agent-sbx-full:browser-v4` | 9.64 GB |
+| RAW | `docker.io/local/agent-sbx-raw:agents-v3` | 5.89 GB |
+| BASE | `docker.io/local/agent-sbx-base:tools-v4` | 6.38 GB |
+| FULL | `docker.io/local/agent-sbx-full:browser-v5` | 10.89 GB |
+| LIGHT | `docker.io/local/agent-sbx-light:alpine-v1` | Alpine/Pi terminal only |
 
 The three runtime images share a linked Paseo dependency layer. Older foundation
 images and historical tags are preserved, not overwritten or pruned. Logical

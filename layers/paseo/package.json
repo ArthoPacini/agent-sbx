@@ -4,6 +4,8 @@
   "private": true,
   "license": "MIT",
   "dependencies": {
-    "@getpaseo/cli": "0.15.3"
+    "@getpaseo/cli": "0.15.4",
+    "@earendil-works/pi-coding-agent": "1.5.2",
+    "npm": "12.2.2"
   }
 }

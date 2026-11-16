@@ -25,12 +25,14 @@ PATHS=runpy.run_path(str(ROOT/'lib/pisb_paths.py'))
 VERSION='0.1.0-stage'
 COMMANDS={'pisb':('pisb-run','pi'),'pisbr':('pisb-run','pi-raw'),
           'pisbf':('pisb-run','pi-full'),'pisbl':('pisbl',),
-          'pisb-build':('pisb-build',),'pisb-install':('pisb-install',)}
+          'pisb-build':('pisb-build',),'pisb-install':('pisb-install',),
+          'pidc':('pidc',),'pidcl':('pidcl',),'pidc-build':('pidc-build',),
+          'pisb-build-light':('pisb-build-light',)}
 MARKER='# managed by pisb installer v1'
 PUBLIC_AUTH={'codex-placeholder-id.json','claude-placeholder-id.json',
              'chatgpt-verified.json','claude-verified.json','custom-placeholders.json'}
-DIRS=('bin','lib','agents','guest','layers','flavors','profiles','config')
-DOCS=('README.md','PRODUCT.md','INSTRUCTIONS.md','ARCHITECTURE.md','CLAUDE_CODE.md','CODEX_ACCOUNT.md','COMMANDCODE.md','UNINSTALL.md','LICENSE','AUTH.md','PASEO.md','IMAGES.md','PLUGINS.md')
+DIRS=('bin','lib','agents','guest','layers','flavors','profiles','config','containers')
+DOCS=('README.md','PRODUCT.md','INSTRUCTIONS.md','ARCHITECTURE.md','CLAUDE_CODE.md','CODEX_ACCOUNT.md','COMMANDCODE.md','UNINSTALL.md','LICENSE','AUTH.md','PASEO.md','IMAGES.md','PLUGINS.md','DOCKER.md','UPDATES.md')
 HEALTH_FILES=('checks/full-format-smoke.py','checks/browser-smoke.py')
 
 
@@ -62,10 +64,10 @@ def public_json(path,source):
 
 
 def validate_defaults(data):
-    fields={'provider','model','commandcode_model','chatgpt_model','claude_model','claude_effort','thinking','cpus','memory'}
+    fields={'provider','model','commandcode_model','deepseek_model','chatgpt_model','claude_model','claude_effort','thinking','cpus','memory'}
     if not isinstance(data,dict) or set(data)!=fields:raise ValueError('Only non-secret model/resource settings can be adopted')
-    if data['provider'] not in {'commandcode','openrouter','chatgpt'}:raise ValueError('Invalid provider')
-    for key,prefix in [('model','openrouter/'),('commandcode_model','commandcode/'),('chatgpt_model','openai-codex/')]:
+    if data['provider'] not in {'commandcode','openrouter','deepseek','chatgpt'}:raise ValueError('Invalid provider')
+    for key,prefix in [('model','openrouter/'),('commandcode_model','commandcode/'),('deepseek_model','deepseek/'),('chatgpt_model','openai-codex/')]:
         if not isinstance(data[key],str) or not data[key].startswith(prefix) or any(c.isspace() for c in data[key]):raise ValueError('Invalid public model ID')
     if not isinstance(data['claude_model'],str) or '/' in data['claude_model'] or data['claude_model'].startswith(('sk-','-')):raise ValueError('Invalid native model')
     if data['claude_effort'] not in {'low','medium','high','xhigh','max'}:raise ValueError('Invalid native effort')
@@ -97,7 +99,7 @@ def adoption(source):
         else:
             for row in data.values():
                 if not isinstance(row,dict) or not set(row)<={'host','env','placeholderName'}:raise ValueError('Unexpected placeholder registry field')
-                if not re.fullmatch(r'sbx-cs-[a-zA-Z0-9_-]+',row.get('placeholderName','')):raise ValueError('Not a public generated CC placeholder name')
+                if not re.fullmatch(r'sbx-cs-[a-zA-Z0-9_-]+',row.get('placeholderName','')):raise ValueError('Not a public generated provider placeholder name')
         result['state/auth/'+name]=data
     p=source/'.run/updates/history.json'
     if p.exists():
@@ -231,8 +233,10 @@ def public_secret_names(root,env):
     if registry.is_file():
         try:data=json.loads(registry.read_text())
         except (OSError,ValueError):data={}
-        name=data.get('commandcode',{}).get('placeholderName') if isinstance(data,dict) else None
-        if isinstance(name,str) and re.fullmatch(r'sbx-cs-[a-zA-Z0-9_-]+',name):names.add(name)
+        for provider in ('commandcode','deepseek'):
+            row=data.get(provider,{}) if isinstance(data,dict) else {}
+            name=row.get('placeholderName') if isinstance(row,dict) else None
+            if isinstance(name,str) and re.fullmatch(r'sbx-cs-[a-zA-Z0-9_-]+',name):names.add(name)
     def identifier(filename):
         path=auth/filename
         try:data=json.loads(path.read_text())
@@ -259,7 +263,7 @@ def public_image_tags(root,env):
         for row in json.loads(layout.history.read_text()).get('images',[]):
             if isinstance(row,dict) and isinstance(row.get('image'),str):tags.add(row['image'])
     except (OSError,ValueError,AttributeError):pass
-    return sorted(tag for tag in tags if re.fullmatch(r'docker\.io/local/agent-sbx-(?:raw|base|full):[A-Za-z0-9._-]+',tag))
+    return sorted(tag for tag in tags if re.fullmatch(r'docker\.io/local/agent-sbx-(?:raw|base|full|light):[A-Za-z0-9._-]+',tag))
 
 
 def purge_plan(root,env):
@@ -358,7 +362,7 @@ def main():
             result=manage(ROOT,os.environ,operation,None if args.rollback=='previous' else args.rollback,args.bin_dir,args.dry_run)
         else:result=install(ROOT,os.environ,args.adopt_existing,args.bin_dir,args.dry_run)
         print(json.dumps(result,indent=2))
-        if not args.dry_run:print('Code installed/managed only. Existing shell functions may shadow shims; no RC/auth/images changed. Use doctor before launching.',file=sys.stderr)
+        if not args.dry_run:print('Code installed/managed only. Existing shell aliases/functions may shadow shims; no RC/auth/images changed. See DOCKER.md before switching legacy pidc.',file=sys.stderr)
         return 0
     except (OSError,ValueError,KeyError,TypeError,json.JSONDecodeError) as exc:
         print('pisb-install: '+str(exc),file=sys.stderr);return 1

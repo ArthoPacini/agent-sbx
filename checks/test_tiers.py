@@ -10,10 +10,13 @@ RENDERER=runpy.run_path(str(ROOT/'bin/pisb-prepare-kit'))
 
 
 class TierTests(unittest.TestCase):
-    def test_exactly_three_additive_tiers(self):
+    def test_three_additive_tiers_plus_minimal_alpine_light(self):
         tiers=json.loads((ROOT/'layers/tiers.json').read_text())
-        self.assertEqual(set(tiers),{'raw','base','full'})
-        self.assertEqual(len({v['image'] for v in tiers.values()}),3)
+        self.assertEqual(set(tiers),{'raw','base','full','light'})
+        self.assertEqual(tiers['light']['agents'], ['pi'])
+        self.assertEqual(tiers['light']['interfaces'], ['terminal'])
+        self.assertFalse(tiers['light']['privateDocker'])
+        self.assertEqual(len({v['image'] for v in tiers.values()}),4)
         self.assertEqual(tiers['raw']['instructions'],['tools-raw.md'])
         self.assertEqual(tiers['base']['instructions'],['tools-raw.md','tools-base.md'])
         self.assertEqual(tiers['full']['instructions'],['tools-raw.md','tools-base.md','tools-full.md'])

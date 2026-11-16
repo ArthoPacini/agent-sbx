@@ -1,14 +1,14 @@
 {
   "rawImageId": "sha256:8fe6356de6404564df79d9a4a9964b4d662dc7ad32edb9c7df1b7699868d8b0b",
   "yq": {
-    "version": "v4.54.1",
-    "url": "https://github.com/mikefarah/yq/releases/download/v4.54.1/yq_linux_arm64",
-    "sha256": "189088da0c6429ec5178dfaab1a114805f6cab0b61b165ab236efedf1d57a71b"
+    "version": "v4.54.3",
+    "url": "https://github.com/mikefarah/yq/releases/download/v4.54.3/yq_linux_arm64",
+    "sha256": "89f69310b61b68d1245065a1241d1fc843f7a36cd6103ffd77ad987613bd1b67"
   },
   "ruff": {
-    "version": "0.17.3",
-    "wheel": "https://files.pythonhosted.org/packages/3d/66/283e39734f66c8a5ebaa93c22eb7b7515779a0b1d5a5c0ad20e05c0edb41/ruff-0.17.3-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
-    "wheelSha256": "ab5fa7ed5ce18554ea69d850ad162cbaa0c85fc47c08d83a569f806681c9a6ad",
-    "binarySha256": "d701664aa6cb9612358ceafd2418220d3218ea8f9a9c9cce97d98216130fa270"
+    "version": "0.17.5",
+    "wheel": "https://files.pythonhosted.org/packages/b7/ea/1b3afa3943239dede7a0755ea139bdb51879f0f3f96f92894081d5c7d2e5/ruff-0.17.5-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
+    "wheelSha256": "6f6a7b138edf9cc402ca736a59d9525e6d766e5395760b72e7e146e6251ac963",
+    "binarySha256": "0ed0475e21ff8ef06e2705dc2040585bbfec8cbbbb60cf83492635cd853247f4"
   }
 }

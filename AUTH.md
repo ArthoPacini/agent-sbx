@@ -8,6 +8,7 @@ All setup below runs **on the host**, in your own terminal. Never paste a secret
 | --- | --- | --- |
 | CommandCode GOAT | `sbx secret set-custom --host api.commandcode.ai --env COMMAND_CODE_API_KEY` | `pisb` default |
 | OpenRouter | `sbx secret set openrouter` | `pisb --provider openrouter` |
+| DeepSeek API | `sbx secret set-custom --host api.deepseek.com --env DEEPSEEK_API_KEY` | `pisb --provider deepseek` |
 | OpenAI Codex subscription | `bin/pisb-register-codex` | `pisb --provider codex` |
 | Claude subscription | `bin/pisb-claude-setup` | `pisb --agent claude` |
 
@@ -70,7 +71,30 @@ Test:
 pisb --provider openrouter
 ```
 
-Inside Pi, `/model` can switch between CommandCode, OpenRouter, and Codex legacy models.
+Inside Pi, `/model` can switch between CommandCode, OpenRouter, DeepSeek, and Codex legacy models.
+
+## DeepSeek API
+
+```sh
+sbx secret set-custom --host api.deepseek.com --env DEEPSEEK_API_KEY
+```
+
+Paste the DeepSeek API key at the hidden prompt. This is a direct DeepSeek API
+credential, separate from OpenRouter or CommandCode. The host proxy replaces the
+generated placeholder only in headers sent to `api.deepseek.com`.
+
+Re-running setup updates the existing secret in place and reuses its live
+placeholder, the same way as CommandCode.
+
+Test:
+
+```sh
+pisb --provider deepseek
+```
+
+The default direct model is `deepseek/deepseek-flash` in `deepseek_model`; edit
+defaults.json or pass `--model deepseek/<model-id>`. Direct DeepSeek is also
+available inside Pi's `/model` picker after the credential is configured.
 
 ## OpenAI Codex subscription
 
@@ -161,6 +185,8 @@ Remove only the exact provider you intend to remove. Do not use `sbx secret rm -
 ```sh
 sbx secret rm openrouter
 sbx secret rm --placeholder <generated-placeholder-for-commandcode>
+# or the exact DeepSeek placeholder shown by: sbx secret ls --json
+sbx secret rm --placeholder <generated-placeholder-for-deepseek>
 ```
 
 For the pisb-generated CommandCode, Codex, and Claude custom secrets, the installer can remove exact generated names:

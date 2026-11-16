@@ -1,37 +1,47 @@
-# Three cumulative image tiers — built and verified
+# Three cumulative tiers plus Alpine LIGHT — built and verified
 
 | Tier | Command | Image | Logical uncompressed size |
 | --- | --- | --- | --- |
-| RAW | pisbr (also --tools raw) | local/agent-sbx-raw:agents-v2 | 4.72 GB |
-| BASE | pisb (default) | local/agent-sbx-base:tools-v3 | 5.20 GB |
-| FULL | pisbf (also --tools full/docs/ocr) | local/agent-sbx-full:browser-v4 | 9.64 GB |
+| RAW | pisbr (also --tools raw) | local/agent-sbx-raw:agents-v3 | 5.89 GB |
+| BASE | pisb (default) | local/agent-sbx-base:tools-v4 | 6.38 GB |
+| FULL | pisbf (also --tools full/docs/ocr) | local/agent-sbx-full:browser-v5 | 10.89 GB |
+| LIGHT | pisb --tools light | local/agent-sbx-light:alpine-v1 | Alpine/Pi terminal only |
 
 User approved additive pisbr/raw and pisbf/full Stow functions; installed and tested from a fresh shell and real agent requests. Existing pisb/base and compatibility functions unchanged. Source ONLY ~/.config/zsh/55-pisb.zsh or open a new terminal. Repo executables bin/pisbr/bin/pisbf available too.
 
-Both Pi and native Claude work on EVERY tier. All three Pi providers remain available in /model. --agent claude, --provider, resource defaults, private Docker/credentials and UUID/--rm are independent of tool tier. Existing code/images/host stores/aliases were not removed.
+Both Pi and native Claude work on RAW/BASE/FULL; LIGHT is Pi terminal only, with no private Docker, Claude or Paseo. All three Pi providers remain available in /model. --agent claude, --provider, resource defaults, private Docker/credentials and UUID/--rm are independent of tool tier. Existing code/images/host stores/aliases were not removed.
 
 ## RAW
 
-Current agents-v2 adds the shared Paseo runtime to the preserved agents-v1 foundation f1cddb5968b6...; older foundation8fe6356de640... remains untouched too. Contains Pi1.4.0, CC0.7.3, native Claude2.1.317, Paseo0.15.3 and inherited baseline tools/runtimes. Raw is NOT a minimal Linux image: upstream Go/JDK/compiler/tools remain; removing them in a child layer cannot shrink parent bytes. A truly minimal parent rebuild is a separate task.
+Current agents-v3 uses a newly pinned official Pi foundation plus the common release layer: Pi1.5.2, CC0.8.4, Claude2.1.325, Paseo0.15.4, Node26, npm12.2.2 and uv0.13.8. Old image tags and foundation IDs are preserved. Raw is NOT a minimal Linux image: upstream Go/JDK/compiler/tools remain; removing them in a child layer cannot shrink parent bytes. A truly minimal parent rebuild is a separate task.
 
 ## BASE
 
-Cumulative RAW content plus BASE tools; tools-v3 packages the preserved tools-v2 foundation with the same linked Paseo runtime. Adds file/zip/zstd, pkg-config/CMake/Ninja/Python headers, iproute2/nc, git-lfs, shellcheck/shfmt/Miller, gawk/envsubst/moreutils/tmux/time/universal-ctags, bat, delta, just, ast-grep, actionlint and hadolint. Public yq/Ruff/ast-grep/actionlint/hadolint binaries are pinned by hash. Ruff was unavailable in apt, so a verified official ARM64 wheel supplied the standalone executable.
+Cumulative RAW content plus BASE tools; tools-v4 packages the refreshed utilities-v3 foundation and common runtime release. Adds file/zip/zstd, pkg-config/CMake/Ninja/Python headers, iproute2/nc, git-lfs, shellcheck/shfmt/Miller, gawk/envsubst/moreutils/tmux/time/universal-ctags, bat, delta, just, ast-grep, actionlint and hadolint. Public yq/Ruff/ast-grep/actionlint/hadolint binaries are pinned by hash. Ruff was unavailable in apt, so a verified official ARM64 wheel supplied the standalone executable.
 
 Safe noninteractive tool defaults only; no forced CI/TERM/NO_COLOR/editor identity or PIP_BREAK_SYSTEM_PACKAGES. Native agent TUIs stay interactive. apt package manifests in .run/images/base-packages-v1.tsv, binary locks in tools-lock.json. apt repository isn't snapshot-pinned; record versions without claiming fully reproducible future apt resolution.
 
 ## FULL
 
-Cumulative BASE content plus document core tools-v2 and browser foundation browser-v3; current runtime browser-v4 adds the shared Paseo layer without changing tool/browser versions. Curated full document/data/OCR/media/browser stack, NOT every cloud SDK/language toolchain or huge ML download.
+Cumulative BASE content plus refreshed documents-v3 and browser-core-v4 foundations; current runtime browser-v5 includes the common release and updated Python/browser locks. Curated full document/data/OCR/media/browser stack, NOT every cloud SDK/language toolchain or huge ML download.
 
 - Pandoc, Poppler, qpdf, XML/metadata/HTML tools and fonts.
 - Hash-locked, binary-only ARM64/Python3.14-compatible image-owned venv: python-docx/openpyxl/python-pptx/pypdf/pdfplumber/Pillow, lxml/defusedxml/BeautifulSoup, ReportLab/WeasyPrint, DuckDB/pandas/matplotlib, csvkit/sqlite-utils, selected MarkItDown document extras. No cloud/LLM/audio extras. Magika/ONNX file-type dependencies bundled by MarkItDown, not speech/generative models.
 - Tesseract eng/por/osd, OCRmyPDF/Ghostscript, mutool, typst, htmlq.
 - FFmpeg/ffprobe, ImageMagick7, SVG/Graphviz, image compression and SoX.
 
-No LibreOffice: no full-fidelity Office->PDF or XLSX recalculation promise. openpyxl formulas are preserved but no computed cache; verified explicitly. WeasyPrint covers HTML/CSS->PDF, not arbitrary Office rendering. Playwright1.64.1/Chromium156 and Mermaid CLI12.2 added and verified, with guest-only strict proxy/CA handling; no TeX, cloud CLIs or large ASR/model weights. Those can be deliberately added later/on demand without inventing a fourth preset now.
+No LibreOffice: no full-fidelity Office->PDF or XLSX recalculation promise. openpyxl formulas are preserved but no computed cache; verified explicitly. WeasyPrint covers HTML/CSS->PDF, not arbitrary Office rendering. Playwright1.65.2/Chromium159 and Mermaid CLI12.2 added and verified, with guest-only strict proxy/CA handling; no TeX, cloud CLIs or large ASR/model weights. Those can be deliberately added later/on demand without expanding LIGHT or installing unrequested heavyweight suites.
 
 Use python-docs for document Python; PATH also selects the image-owned venv. A wrapper execs the actual venv path; an outer symlink was found to bypass CPython venv detection and fixed in one bounded step. DuckDB2 relation.fetchone was removed; fixture was updated once to fetchall based on its explicit error.
+
+## Alpine LIGHT
+
+`light/Dockerfile` is a separate musl image with Pi1.5.2, Node26, npm12.2.2,
+Python and uv0.13.8, but no Docker client/daemon, Claude or Paseo. Its real sbx
+boot/user1000/workspace/strict-HTTPS health passed; an attempted Docker-daemon
+variant failed and was not promoted. The regular `pisb --tools light` path was
+also checked in a real PTY. Renderer facts use common-light.md/tools-light.md,
+not the standard prompt's private-Docker claims. See ../UPDATES.md.
 
 ## Guidance and tests
 
@@ -41,7 +51,7 @@ COMMON + TOOLS-RAW + optional TOOLS-BASE + optional TOOLS-FULL. Pi and Claude re
 
 Pi gets AGENTS.md, native gets CLAUDE.md in the guest-only workspace parent. Project files preserved; Markdown changes need no image rebuild. Never claim a higher tier's tools in a raw guest. All tool inventory fragments live under agents/tools-*.md.
 
-161 unit tests and offline validation of all nine kits (six terminal plus three Paseo interface kits reusing the same images) pass. Earlier explicit live agent regressions (not repeated for Paseo): Pi/CC and native Claude on all tiers, OR/Codex on base, native environment+project contexts unchanged; 8 tiny real model prompts, all guests fresh10CPU/24GiB and removed. Safe reports .run/checks/tier-agents-live.json and claude-production-*-live.json.
+The current suite and offline validation cover ten kits: six standard terminal, three Paseo and one Alpine LIGHT. See UPDATES.md for current release proofs. Earlier explicit live agent regressions (not repeated for Paseo): Pi/CC and native Claude on all tiers, OR/Codex on base, native environment+project contexts unchanged; 8 tiny real model prompts, all guests fresh10CPU/24GiB and removed. Safe reports .run/checks/tier-agents-live.json and claude-production-*-live.json.
 
 New tool audit passed in actual BASE and FULL guests (ast-grep, bat, delta, just, actionlint, hadolint; typst, mutool, htmlq, Mermaid, tesseract OSD): `.run/checks/tools-v2-live.json`.
 
@@ -51,8 +61,9 @@ Browser-v3 archive .run/images/tiers-v2-new.tar imported separately, old full pr
 
 ## Shared runtime: Paseo bundled, interface optional
 
-`paseo/Dockerfile` installs pinned `@getpaseo/cli@0.15.3` with its transitive npm
-lock and `npm ci --ignore-scripts` in one dependency stage. `COPY --link` reuses
+`paseo/Dockerfile` installs Pi1.5.2, npm12.2.2 and Paseo0.15.4 with a common
+transitive npm lock and `npm ci --ignore-scripts`, copies pinned Node26/uv0.13.8/
+Claude2.1.325/CommandCode0.8.4 artifacts, and applies configured apt updates. `COPY --link` reuses
 the large payload layer across all three public runtime images. Original tool
 foundations remain intact; final runtime tags have cumulative tool content but
 are not a new literal FROM chain. There is no separate Paseo runtime image.
@@ -66,9 +77,8 @@ All three new images passed mountless version/tool checks, unchanged default
 entrypoints, closed Paseo port/inactivity, and shared-layer verification. FULL
 format/browser fixtures passed. BASE's Docker Paseo proof passed hidden password,
 HTTP/WebSocket auth, UI, Pi catalog/RPC and owned cleanup. No model requests were
-made. Earlier separate-image sbx startup/port/removal proofs remain historical;
-new shared tags were built Docker-only to preserve the user's intentionally empty
-sbx cache until explicit recovery. See [PASEO.md](../PASEO.md) for advisories and
+made. Updated tags are now imported: actual BASE/FULL private-Docker checks,
+FULL strict HTTPS, and BASE Paseo startup/auth/port/Ctrl-C checks passed. See [PASEO.md](../PASEO.md) for advisories and
 [IMAGES.md](../IMAGES.md) for cache status/recovery.
 
 ## OS refresh / pisbl (Phase 7D)
