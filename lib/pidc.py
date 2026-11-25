@@ -14,6 +14,7 @@ import uuid
 ROOT = Path(__file__).resolve().parent.parent
 PROFILES = runpy.run_path(str(ROOT / 'lib/pisb_profiles.py'))
 PATHS = runpy.run_path(str(ROOT / 'lib/pisb_paths.py'))
+PASEO = runpy.run_path(str(ROOT / 'lib/pisb_paseo.py'))
 RUNTIME_CONTEXT = '/opt/pidc/runtime/AGENTS.md'
 
 
@@ -22,10 +23,13 @@ def manifest(root):
     if data.get('version') != 1 or set(data['images']) != {'base', 'light', 'full'}:
         raise ValueError('Invalid Docker image manifest')
     release = json.loads((Path(root) / data['runtimeLock']).read_text())
-    for key in ('piVersion', 'claudeVersion', 'npmVersion', 'uvImage', 'mermaidVersion'):
+    for key in ('piVersion', 'claudeVersion', 'npmVersion', 'paseoVersion', 'uvImage', 'mermaidVersion'):
         data[key] = release[key]
     data['images']['base']['parent'] = release['nodeDebian']
     data['images']['light']['parent'] = release['nodeAlpine']
+    for row in data['images'].values():
+        if not isinstance(row.get('interfaces'), list) or 'terminal' not in row['interfaces'] or not set(row['interfaces']) <= {'terminal', 'paseo'}:
+            raise ValueError('Invalid Docker interface declaration')
     return data
 
 
@@ -124,10 +128,25 @@ def prepare_configuration(home, agent):
 
 
 def plan(root, project, image='base', agent='pi', config_home=None, profile='none', native=(),
-         cpus=None, memory=None, uid=None, gid=None, tty=True):
+         cpus=None, memory=None, uid=None, gid=None, tty=True, interface='terminal', paseo=None):
     data = manifest(root)
     if image not in data['images'] or agent not in data['images'][image]['agents']:
         raise ValueError('This image does not support that agent; LIGHT is Pi-only')
+    if interface not in data['images'][image]['interfaces']:
+        if interface == 'paseo' and image == 'light':
+            raise ValueError('LIGHT is Pi terminal-only; Paseo requires BASE or FULL')
+        raise ValueError('This image supports only the ' + ', '.join(data['images'][image]['interfaces']) + ' interface')
+    if interface == 'paseo':
+        if agent != 'pi': raise ValueError('Paseo is Pi-only; native Claude stays in the terminal interface')
+        if image == 'light': raise ValueError('LIGHT is Pi terminal-only; Paseo requires BASE or FULL')
+        if not tty: raise ValueError('Paseo needs an interactive TTY for private password setup')
+        if native: raise ValueError('Paseo manages its own sessions/native arguments; omit native args after --')
+        settings = paseo or {}
+        public = PASEO['options'](settings.get('port', 'auto'), settings.get('web_ui', 'on'),
+                                  settings.get('project_trust', 'ignore'))
+        if public['port'] == 'auto': public['port'] = str(PASEO['host_port']('auto'))
+    else:
+        public = None
     home = safe_path(config_home or Path.home())
     if not home.is_dir(): raise ValueError('Configuration home does not exist')
     project = workspace(project, home, agent)
@@ -154,6 +173,11 @@ def plan(root, project, image='base', agent='pi', config_home=None, profile='non
                 '--env', 'GIT_TERMINAL_PROMPT=0', '--env', 'GCM_INTERACTIVE=never',
                 '--env', 'GIT_ASKPASS=/bin/false', '--env', 'SSH_ASKPASS=/bin/false',
                 '--mount', 'type=bind,source=' + str(project) + ',target=' + str(project)]
+    if interface == 'paseo':
+        command += ['--publish', '127.0.0.1:' + public['port'] + ':6767',
+                    '--env', 'PISB_PASEO_WEB_UI=' + public['web_ui'],
+                    '--env', 'PISB_PASEO_TRUST=' + public['project_trust'],
+                    '--env', 'PISB_PASEO_BOOTSTRAP=0']
     if cpus is not None: command += ['--cpus', str(cpus)]
     if memory is not None: command += ['--memory', memory]
     mounts = [{'source': str(project), 'target': str(project), 'access': 'rw', 'kind': 'project'}]
@@ -166,9 +190,13 @@ def plan(root, project, image='base', agent='pi', config_home=None, profile='non
             command += ['--mount', 'type=volume,target=' + target + ',volume-nocopy']
             mounts.append({'target': target, 'kind': 'anonymous-linux-cache'})
     ref = image_ref(root, image)
-    args = ['pi', '--append-system-prompt', RUNTIME_CONTEXT] if agent == 'pi' else ['claude', '--append-system-prompt-file', RUNTIME_CONTEXT]
+    if interface == 'paseo':
+        args = ['python3', '/opt/pidc/runtime/paseo-entry.py', '--append-system-prompt', RUNTIME_CONTEXT]
+    else:
+        args = ['pi', '--append-system-prompt', RUNTIME_CONTEXT] if agent == 'pi' else ['claude', '--append-system-prompt-file', RUNTIME_CONTEXT]
     command += [ref, *args, *native]
     return {'runtime': 'plain-docker', 'image': ref, 'preset': image, 'agent': agent, 'name': name,
             'workspace': str(project), 'configHome': str(home), 'profile': profile, 'mounts': mounts, 'create': command,
             'instructions': instructions, 'contextDestination': RUNTIME_CONTEXT,
+            'interface': interface, 'paseo': public,
             'realProfileShared': True, 'sbxProxy': False, 'dockerSocketMounted': False, 'started': False}

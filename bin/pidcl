@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Small ordinary-Docker picker: image -> agent -> instruction profile."""
+"""Small ordinary-Docker picker: image -> agent -> optional Paseo -> instructions."""
 import argparse
 import curses
 import json
@@ -11,6 +11,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 DC = runpy.run_path(str(ROOT / 'lib/pidc.py'))
+PASEO = runpy.run_path(str(ROOT / 'lib/pisb_paseo.py'))
 
 
 def menu(screen, title, labels, index):
@@ -39,28 +40,43 @@ def choose(screen, root, dry=False):
     screen.keypad(True)
     try: curses.curs_set(0)
     except curses.error: pass
-    catalog = DC['manifest'](root)['images']; names = ['base', 'light', 'full']; step = 0; selected = {}
+    catalog = DC['manifest'](root)['images']; names = ['base', 'light', 'full']; selected = {}; step_index = 0
     while True:
-        if step == 0:
+        flow = ['image', 'agent']
+        if (selected.get('image') and selected.get('agent') == 'pi'
+                and 'paseo' in catalog[selected['image']]['interfaces']):
+            flow.append('interface')
+        flow.append('instructions')
+        total = len(flow); step_index = min(step_index, len(flow) - 1)
+        name = flow[step_index]
+        if name == 'image':
             labels = []
-            for name in names:
-                status = 'not checked (dry run)' if dry else ('built' if DC['image_exists'](DC['image_ref'](root, name)) else 'BUILD required; downloads')
-                labels.append(catalog[name]['description'] + ' [' + status + ']')
-            answer = menu(screen, 'Step 1/3: Image', labels, 0)
+            for preset in names:
+                status = 'not checked (dry run)' if dry else ('built' if DC['image_exists'](DC['image_ref'](root, preset)) else 'BUILD required; downloads')
+                labels.append(catalog[preset]['description'] + ' [' + status + ']')
+            answer = menu(screen, 'Step ' + str(step_index + 1) + '/' + str(total) + ': Image', labels, 0)
             if answer in (None, 'back'): return None
-            selected['image'] = names[answer]; step = 1
-        elif step == 1:
+            selected['image'] = names[answer]; selected.pop('agent', None); selected.pop('interface', None); step_index = 1
+        elif name == 'agent':
             agents = catalog[selected['image']]['agents']
-            answer = menu(screen, 'Step 2/3: Agent', agents, 0)
+            answer = menu(screen, 'Step ' + str(step_index + 1) + '/' + str(total) + ': Agent', agents, 0)
             if answer is None: return None
-            if answer == 'back': step = 0; continue
-            selected['agent'] = agents[answer]; step = 2
+            if answer == 'back': step_index = 0; continue
+            selected['agent'] = agents[answer]; selected.pop('interface', None); step_index = 2
+        elif name == 'interface':
+            options = ['Terminal - normal agent session',
+                       'Paseo - browser UI (experimental; password prompt next)']
+            answer = menu(screen, 'Step ' + str(step_index + 1) + '/' + str(total) + ': Interface', options, 0)
+            if answer is None: return None
+            if answer == 'back': step_index = 1; continue
+            selected['interface'] = 'paseo' if answer == 1 else 'terminal'; step_index += 1
         else:
             profiles = [('none', 'Container environment only')] + [(p['id'], p['title']) for p in DC['PROFILES']['listing'](root)]
-            answer = menu(screen, 'Step 3/3: Instructions', [row[1] for row in profiles], 0)
+            answer = menu(screen, 'Step ' + str(step_index + 1) + '/' + str(total) + ': Instructions', [row[1] for row in profiles], 0)
             if answer is None: return None
-            if answer == 'back': step = 1; continue
+            if answer == 'back': step_index -= 1; continue
             selected['profile'] = profiles[answer][0]
+            selected.setdefault('interface', 'terminal')
             return selected
 
 
@@ -73,25 +89,42 @@ def main():
     parser.add_argument('--image', choices=['base', 'light', 'full'], default='base', help='for --plan')
     parser.add_argument('--agent', choices=['pi', 'claude'], default='pi', help='for --plan')
     parser.add_argument('--profile', default='none', help='for --plan')
+    parser.add_argument('--interface', choices=['terminal', 'paseo'], default='terminal', help='for --plan')
+    parser.add_argument('--paseo-port', help='auto or host loopback port 1024..65535')
+    parser.add_argument('--paseo-web-ui', choices=['on', 'off'])
+    parser.add_argument('--paseo-project-trust', choices=['ignore', 'allow'])
     argv = sys.argv[1:]
     boundary = argv.index('--') if '--' in argv else len(argv)
     args = parser.parse_args(argv[:boundary]); native = argv[boundary + 1:]
     try:
         # Validate workspace/profile root before even offering a build.
         DC['plan'](ROOT, args.workspace, config_home=args.config_home)
-        if args.plan: selected = {'image': args.image, 'agent': args.agent, 'profile': args.profile}
+        if args.plan: selected = {'image': args.image, 'agent': args.agent, 'profile': args.profile,
+                                  'interface': args.interface}
         else:
             if not sys.stdin.isatty() or not sys.stdout.isatty(): raise ValueError('TTY required; use --plan')
             if not args.dry_run: DC['ensure_engine']()
             selected = curses.wrapper(choose, ROOT, args.dry_run)
             if selected is None: print('Cancelled; no Docker action.'); return 0
-        plan = DC['plan'](ROOT, args.workspace, config_home=args.config_home, native=native, **selected)
+        paseo = None
+        if selected.get('interface') == 'paseo':
+            if args.dry_run or args.plan or any(value is not None for value in
+                                               (args.paseo_port, args.paseo_web_ui, args.paseo_project_trust)):
+                paseo = PASEO['options'](args.paseo_port or 'auto', args.paseo_web_ui or 'on',
+                                         args.paseo_project_trust or 'ignore')
+            else:
+                paseo = PASEO['configure'](PASEO['options']('auto', 'on', 'ignore'))
+        plan = DC['plan'](ROOT, args.workspace, config_home=args.config_home, native=native, paseo=paseo, **selected)
         if args.plan or args.dry_run: print(json.dumps(plan, indent=2)); return 0
         if not DC['image_exists'](plan['image']):
             print('Building the selected Docker image (public downloads; no host software installation).', flush=True)
             subprocess.run([sys.executable, str(ROOT / 'bin/pidc-build'), '--image', selected['image'], '--yes'], check=True)
         command = [sys.executable, str(ROOT / 'bin/pidc'), str(plan['workspace']), '--image', selected['image'],
-                   '--agent', selected['agent'], '--profile', selected['profile'], '--config-home', args.config_home]
+                   '--agent', selected['agent'], '--profile', selected['profile'], '--config-home', args.config_home,
+                   '--interface', plan['interface']]
+        if plan.get('interface') == 'paseo':
+            command += ['--paseo-port', plan['paseo']['port'], '--paseo-web-ui', plan['paseo']['web_ui'],
+                        '--paseo-project-trust', plan['paseo']['project_trust']]
         if native: command += ['--', *native]
         os.execv(command[0], command)
     except KeyboardInterrupt: print('\nCancelled.'); return 130

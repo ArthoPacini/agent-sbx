@@ -15,6 +15,8 @@ PATHS = runpy.run_path(str(ROOT / 'lib/pisb_paths.py'))
 PROFILES = runpy.run_path(str(ROOT / 'lib/pisb_profiles.py'))
 PASEO = runpy.run_path(str(ROOT / 'lib/pisb_paseo.py'))
 CACHE = runpy.run_path(str(ROOT / 'lib/pisb_image_cache.py'))
+ADDONS = runpy.run_path(str(ROOT / 'lib/pisb_addons.py'))
+CLIPBOARD = runpy.run_path(str(ROOT / 'lib/pisb_clipboard.py'))
 THINKING_LEVELS = {"off", "minimal", "low", "medium", "high", "xhigh", "max"}
 PROVIDER_FIELDS = {"commandcode": "commandcode_model", "openrouter": "model",
                    "deepseek": "deepseek_model", "chatgpt": "chatgpt_model"}
@@ -436,7 +438,9 @@ def main() -> int:
             variable = 'PISB_EXPECTED_CLAUDE_ID' if selection['agent'] == 'claude' else 'PISB_EXPECTED_CODEX_ID'
             command[boundary:boundary] = ['-e', f'{variable}={identifier}']
         agent_flavor = 'claude' if selection['agent'] == 'claude' else RUNTIME_KIT
-        runpy.run_path(str(ROOT / 'bin/pisb-prepare-kit'))['prepare'](ROOT, agent_flavor, selection['toolset'], selection['image_version'], selection['profile'], selection['interface'])
+        addons = ADDONS['enabled'](ROOT) if selection['agent'] == 'pi' else ()
+        CLIPBOARD['ensure']()
+        runpy.run_path(str(ROOT / 'bin/pisb-prepare-kit'))['prepare'](ROOT, agent_flavor, selection['toolset'], selection['image_version'], selection['profile'], selection['interface'], addons)
         name = command[command.index('--name') + 1]
         cpus = command[command.index('--cpus') + 1]; memory = command[command.index('--memory') + 1]
         session_note = ('sessions='+session['path']) if session else 'sessions=off'

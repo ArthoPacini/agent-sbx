@@ -78,11 +78,11 @@ class ProfileTests(unittest.TestCase):
         claude=LAUNCHER['launch_command'](ROOT,workspace,'base','claude',sessions='persistent',
             instruction_profile='coding',resume=True)
         self.assertIn('--profile',claude);self.assertIn('coding',claude);self.assertEqual(claude[-2:],['--','-c'])
-        pi=LAUNCHER['launch_command'](ROOT,workspace,'base','commandcode',sessions='off',
+        pi=LAUNCHER['launch_command'](ROOT,workspace,'base','pi',sessions='off',
             instruction_profile='none',resume=False)
         self.assertIn('--sessions',pi);self.assertIn('off',pi)
         self.assertNotIn('coding',pi)
-        pi_resume=LAUNCHER['launch_command'](ROOT,workspace,'base','commandcode',resume=True)
+        pi_resume=LAUNCHER['launch_command'](ROOT,workspace,'base','pi',resume=True)
         self.assertEqual(pi_resume[-2:],['--','--continue'])
 
     def test_renderer_appends_selected_profile_for_both_agents(self):

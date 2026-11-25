@@ -220,7 +220,45 @@ class PidcTests(unittest.TestCase):
         with patch.dict(picker['choose'].__globals__, {'menu': Mock(side_effect=[0, 'back', 1, 0, 0])}), \
              patch('curses.curs_set'), patch('subprocess.run', side_effect=AssertionError('Dry picker never queries Docker')):
             selected = picker['choose'](screen, ROOT, True)
-        self.assertEqual(selected, {'image': 'light', 'agent': 'pi', 'profile': 'none'})
+        self.assertEqual(selected, {'image': 'light', 'agent': 'pi', 'profile': 'none', 'interface': 'terminal'})
+
+    def test_picker_offers_paseo_only_for_pi_base_or_full(self):
+        picker = runpy.run_path(str(ROOT / 'bin/pidcl'))
+        screen = Mock()
+        with patch.dict(picker['choose'].__globals__, {'menu': Mock(side_effect=[0, 0, 1, 0])}):
+            selected = picker['choose'](screen, ROOT, True)
+        self.assertEqual(selected, {'image': 'base', 'agent': 'pi', 'interface': 'paseo', 'profile': 'none'})
+        with patch.dict(picker['choose'].__globals__, {'menu': Mock(side_effect=[0, 1, 0])}):
+            selected = picker['choose'](screen, ROOT, True)
+        self.assertEqual(selected, {'image': 'base', 'agent': 'claude', 'profile': 'none', 'interface': 'terminal'})
+
+    def test_base_recipe_bundles_paseo_but_light_stays_terminal(self):
+        base = (ROOT / 'containers/base/Dockerfile').read_text()
+        self.assertIn('@getpaseo/cli@${PASEO_VERSION}', base)
+        self.assertIn('paseo-entry.py', base)
+        self.assertNotIn('getpaseo', (ROOT / 'containers/light/Dockerfile').read_text())
+        manifest = DC['manifest'](ROOT)['images']
+        self.assertEqual(manifest['base']['interfaces'], ['terminal', 'paseo'])
+        self.assertEqual(manifest['full']['interfaces'], ['terminal', 'paseo'])
+        self.assertEqual(manifest['light']['interfaces'], ['terminal'])
+
+    def test_paseo_plan_is_pi_base_full_only_and_uses_loopback_publish(self):
+        plan = self.plan(interface='paseo', paseo={'port': '4321', 'web_ui': 'on', 'project_trust': 'ignore'})
+        self.assertEqual(plan['interface'], 'paseo')
+        self.assertEqual(plan['paseo']['port'], '4321')
+        command = plan['create']
+        self.assertEqual(command[command.index('--publish') + 1], '127.0.0.1:4321:6767')
+        self.assertIn('/opt/pidc/runtime/paseo-entry.py', command)
+        self.assertIn('PISB_PASEO_BOOTSTRAP=0', command)
+        self.assertIn('--append-system-prompt', command)
+        for changes in ({'image': 'light'}, {'agent': 'claude'}):
+            with self.subTest(changes=changes):
+                with self.assertRaisesRegex(ValueError, 'Paseo|LIGHT'):
+                    self.plan(interface='paseo', paseo={'port': '4321', 'web_ui': 'on', 'project_trust': 'ignore'}, **changes)
+        with self.assertRaisesRegex(ValueError, 'TTY'):
+            self.plan(interface='paseo', tty=False, paseo={'port': '4321', 'web_ui': 'on', 'project_trust': 'ignore'})
+        with self.assertRaisesRegex(ValueError, 'native'):
+            self.plan(interface='paseo', native=['--version'], paseo={'port': '4321', 'web_ui': 'on', 'project_trust': 'ignore'})
 
     def test_existing_pidc_executable_collision_refuses_install(self):
         binpath = self.home / '.local/bin'; binpath.mkdir(parents=True)

@@ -57,13 +57,15 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(CATALOG['kit_name']('claude','full','a'*32),'claude-full-os-'+'a'*32)
         with self.assertRaises(ValueError):CATALOG['kit_name']('claude','base','../unsafe')
 
-    def test_command_routes_native_agent_without_pi_provider_flags(self):
+    def test_command_routes_harness_only_without_provider_flags(self):
+        self.assertEqual([row[0] for row in LAUNCHER['AGENTS']],['pi','claude'])
         command=LAUNCHER['launch_command'](ROOT,ROOT/'checks/claude-project','full','claude')
-        self.assertIn('--agent',command);self.assertNotIn('--provider',command)
-        command=LAUNCHER['launch_command'](ROOT,ROOT/'checks/codex-project','raw','chatgpt',native_args=['--no-tools'])
-        self.assertEqual(command[-2:],['--','--no-tools']);self.assertIn('codex',command)
-        command=LAUNCHER['launch_command'](ROOT,ROOT/'checks/base-audit-project','base','deepseek')
-        self.assertEqual(command[command.index('--provider')+1],'deepseek')
+        self.assertEqual(command[command.index('--agent')+1],'claude');self.assertNotIn('--provider',command)
+        command=LAUNCHER['launch_command'](ROOT,ROOT/'checks/codex-project','raw','pi',native_args=['--no-tools'])
+        self.assertEqual(command[-2:],['--','--no-tools']);self.assertNotIn('--provider',command)
+        self.assertEqual(command[command.index('--agent')+1],'pi')
+        command=LAUNCHER['launch_command'](ROOT,ROOT/'checks/base-audit-project','base','pi')
+        self.assertNotIn('--provider',command);self.assertEqual(command[command.index('--agent')+1],'pi')
 
     def test_update_plan_does_not_upgrade_host_kernel_or_application_pins(self):
         plan=UPDATER['update_plan'](ROOT,'base')

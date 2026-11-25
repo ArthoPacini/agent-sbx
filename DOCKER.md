@@ -83,7 +83,8 @@ remove or rewrite your package declarations to hide that failure.
 
 FULL adds document/data/PDF/OCR/media/diagram tooling, coding checks, Playwright
 and Chromium; its tool stack shares the repository's updated Python/binary locks.
-No preset includes Docker CLI/daemon, Compose, Paseo, gh, cloud SDKs or large speech
+BASE and FULL bundle Paseo (installed but only started when selected); LIGHT omits
+it. No preset includes Docker CLI/daemon, Compose, gh, cloud SDKs or large speech
 models. BASE/LIGHT do not include the FULL document/browser stack. This BASE is
 not the identical toolset as sbx BASE. The old docs image remains available through `agent pi-docs`; the new
 coding-only BASE default is intentional.
@@ -95,6 +96,27 @@ Linux ARM64 artifact and extracted binary are verified against the shared runtim
 SHA-512/SHA-256 lock; no host executable/profile is copied into an image.
 Only Apple Silicon / linux-arm64 is tested. Alpine is Pi-only; no glibc hacks
 are used to force Claude into it.
+
+## Optional Paseo interface (experimental)
+
+`pidcl` shows an Interface step for BASE/FULL + Pi. Select **Paseo** to start the
+bundled browser UI instead of the terminal CLI. The direct command is:
+
+```sh
+pidc --interface paseo [PATH]
+pidc --interface paseo --paseo-port auto --paseo-web-ui on --paseo-project-trust ignore [PATH]
+```
+
+Only Pi is enabled, and no native arguments after `--` are accepted in Paseo mode.
+The host browser address is `http://127.0.0.1:<port>`; the guest asks for a
+temporary Paseo connection password first. The docker container publishes only
+that loopback port. Paseo config, UI history and the password hash live inside the
+disposable container, not on the host. The selected host `.pi` profile is still
+mounted read-write, so this remains trusted-project mode.
+
+LIGHT does not include Python/Paseo and stays terminal-only. BASE/FULL images
+must be rebuilt after upgrading because the image recipe hash changes when Paseo
+is added. See [PASEO.md](PASEO.md) for limits and dependency advisories.
 
 ## Exactly what is shared
 

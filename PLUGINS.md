@@ -1,8 +1,9 @@
 # Pi extensions and plugins
 
-This project does **not** yet have a host-side add-on manager or a launcher toggle
-list. What exists is Pi's own package system, working inside the disposable guest.
-CommandCode is bundled and enabled by default; everything else is optional.
+Pi packages are managed two ways: Pi's own package commands inside a guest, or
+the host-side **Pi packages / add-ons** step in `pisbl`. The add-ons step only
+applies to the Pi harness and only stores public package sources. CommandCode is
+bundled and enabled by default; everything else is optional.
 
 ## Bundled by default
 
@@ -31,6 +32,33 @@ the variable is absent.
 Package provenance is `patlux/pi-commandcode-provider`. The current image pins **0.8.4**, which requires Provider API entitlement and
 drops the old internal fallback transport. The release uses Pi1.5.2; package
 provenance, artifact hashes and update scope are recorded in UPDATES.md.
+
+## Launcher add-ons screen
+
+`pisbl` shows a **Pi packages / add-ons** step after choosing the Pi harness:
+
+- The first option continues with the saved list unchanged. If you never touched
+  the screen, its last saved state is used.
+- Saved packages are listed as `[x]`/`[ ]` toggles. Selecting one enables or
+  disables it without deleting the declaration.
+- **Add package…** accepts a short name such as `pi-knowledge` (saved as
+  `npm:pi-knowledge`) or an explicit `npm:`, `git:` or `https://` source.
+- **Remove package…** deletes a saved declaration.
+
+Enabled packages are written into the disposable guest's Pi settings
+(`/home/agent/.pi/agent/settings.json`) at launch, next to the bundled
+`/opt/pi-commandcode` package. Pi installs them when the guest starts. The host
+list is public settings only:
+
+```text
+source checkout: <checkout>/addons.json
+installed:       ~/.config/pisb/addons.json
+```
+
+Nothing is installed on the host, and disabling a package simply stops rendering
+it into the next guest. npm packages use `registry.npmjs.org`; git sources use
+`github.com`/`codeload.github.com`, which the Pi kit allowlist includes. LIGHT is
+Pi-only, so the same screen applies there.
 
 ## Where packages can live
 
@@ -87,12 +115,12 @@ This trust choice is per launch; it is not persisted over your defaults.
 
 ## Current limits
 
-- Declared npm/git packages are fetched by Pi when a **new** guest starts, so a
-  fresh launch may download them again. The image cache does not cache Pi
+- Declared npm/git packages are downloaded by Pi when a **new** guest starts, so
+  a fresh launch may download them again. The image cache does not cache Pi
   packages.
-- There is no host-side `pisb addons add/list/remove` yet, no checkbox list in
-  `pisbl`, and no pinned package layer baked into the tier images. Those remain
-  planned work; nothing installs silently.
+- The toggle list lives in `pisbl`; there is no separate `pisb addons` command
+  and no pinned package layer baked into the tier images. Nothing installs
+  silently.
 - Do not install into host `~/.pi`. Never mount host agent configuration.
 - Plugin state, npm caches, and guest user settings are disposable by design.
 

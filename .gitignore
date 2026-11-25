@@ -3,6 +3,8 @@ __pycache__/
 *.py[cod]
 .DS_Store
 /defaults.json
+/addons.json
+/resources.json
 /NOTES.md
 /checks/*-project/*.png
 /checks/*-project/*report*.json

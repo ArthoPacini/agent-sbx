@@ -8,14 +8,21 @@
         "pi",
         "claude"
       ],
-      "description": "BASE: Debian slim, Pi + Claude, coding utilities (default)"
+      "description": "BASE: Debian slim, Pi + Claude, coding utilities (default)",
+      "interfaces": [
+        "terminal",
+        "paseo"
+      ]
     },
     "light": {
       "parent": "release:nodeAlpine",
       "agents": [
         "pi"
       ],
-      "description": "LIGHT: Alpine, Pi only, minimal shell/git/search tools"
+      "description": "LIGHT: Alpine, Pi only, minimal shell/git/search tools",
+      "interfaces": [
+        "terminal"
+      ]
     },
     "full": {
       "parent": "base",
@@ -23,7 +30,11 @@
         "pi",
         "claude"
       ],
-      "description": "FULL: BASE + documents, data, OCR, media, diagrams and Chromium"
+      "description": "FULL: BASE + documents, data, OCR, media, diagrams and Chromium",
+      "interfaces": [
+        "terminal",
+        "paseo"
+      ]
     }
   },
   "runtimeLock": "config/runtime-lock.json"

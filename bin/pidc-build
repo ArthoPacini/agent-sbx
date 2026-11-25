@@ -24,7 +24,7 @@ def build(root, image, dry=False, force=False):
     arguments = (['--build-arg', 'BASE_IMAGE=' + DC['image_ref'](root, 'base'),
                   '--build-arg', 'UV_IMAGE=' + data['uvImage']] if image == 'full' else
                  ['--build-arg', 'NODE_IMAGE=' + row['parent'], '--build-arg', 'PI_VERSION=' + data['piVersion'],
-                  '--build-arg', 'NPM_VERSION=' + data['npmVersion']])
+                  '--build-arg', 'NPM_VERSION=' + data['npmVersion'], '--build-arg', 'PASEO_VERSION=' + data['paseoVersion']])
     command = ['docker', 'build', '--platform', data['platform'], '--pull=false',
                '--progress=plain', *arguments, '-t', ref, str(folder)]
     if force: command.insert(2, '--no-cache')
@@ -58,6 +58,8 @@ def build(root, image, dry=False, force=False):
                 (folder / filename).write_bytes(payload)
     shutil.copyfile(Path(root) / 'containers' / image / 'Dockerfile', folder / 'Dockerfile')
     shutil.copyfile(Path(root) / 'containers/entrypoint.sh', folder / 'entrypoint.sh')
+    if image == 'base':
+        shutil.copyfile(Path(root) / 'guest/paseo-entry.py', folder / 'paseo-entry.py')
     print('Building ' + image.upper() + '; public log: ' + str(folder / 'build.log'), flush=True)
     with (folder / 'build.log').open('ab') as output:
         subprocess.run(command, check=True, stdout=output, stderr=subprocess.STDOUT)

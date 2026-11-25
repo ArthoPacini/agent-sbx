@@ -18,15 +18,18 @@ Step 6 of `pisbl` reads live sbx inventory for the selected tier:
 - **Pinned — NOT cached; import from Docker**: ask permission, then export/import.
 - **Pinned — NOT cached; build + import**: ask permission before a potentially
   network-heavy build/download/import.
-- **OS refresh — cached in sbx**: shown only if that exact saved tag is currently
-  present, not merely because history says it was once verified/imported.
-- **NEW apt refresh**: offered only when the pinned parent is present in sbx and
-  Docker. Explicit confirmation still applies; old images remain untouched.
+- **OS refresh — cached in sbx**: at most the newest saved refresh is shown, and
+  only while that exact tag is currently present. Older refreshes stay in the
+  cache but are not repeated in the picker.
+- **NEW OS refresh — apt-refresh a fresh image**: always offered for RAW/BASE/FULL,
+  even when no refresh is cached. Selecting it is the explicit consent. If the
+  pinned parent is absent from Docker, it is built first; pins and old images
+  remain untouched.
 
-With an empty sbx cache, step 6 shows **zero available** and only the pinned
-recovery action. It does not display deleted refreshes as cached or silently
-repopulate the cache. Backend/login failures are reported as unknown/error, not
-misrepresented as cached or empty.
+With an empty sbx cache, step 6 shows **zero available**, the pinned recovery
+action, and the NEW refresh path. It does not display deleted refreshes as
+cached or silently repopulate the cache. Backend/login failures are reported as
+unknown/error, not misrepresented as cached or empty.
 
 RAW/BASE/FULL use the same current tier images for terminal and Paseo. Paseo is
 installed but only started/published when selected. Alpine LIGHT is Pi terminal

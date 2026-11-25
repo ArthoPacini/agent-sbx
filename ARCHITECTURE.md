@@ -2,10 +2,13 @@
 
 ## Implemented and verified
 
-- **Agent:** Pi or native Claude Code, distinct processes/UIs. Native Claude is not a Pi provider.
-- **Pi provider:** CommandCode GOAT, OpenRouter, direct DeepSeek API, existing OpenAI Codex LEGACY subscription; switch inside Pi with /model without restarting/logging in.
+- **Harness:** the launcher offers Pi or native Claude Code only. Native Claude is not a Pi provider. Pi-internal providers and future harnesses stay separate concerns; adding a provider does not add a launcher row.
+- **Pi provider:** CommandCode GOAT, OpenRouter, direct DeepSeek API, existing OpenAI Codex LEGACY subscription; choose inside Pi (for example with /model) without restarting/logging in. Provider choice is stored in Pi's own settings/arguments, not in the harness selector.
+- **Pi add-ons:** `pisbl` renders enabled `addons.json` package sources into the guest Pi settings next to the bundled CommandCode package. Disabled/absent entries install nothing; no host Pi directory is mounted.
+- **Resources:** `pisbl` offers compact/balanced/standard/large CPU+RAM profiles (standard is the shipped 10 CPU / 24 GiB default) and persists the choice in `resources.json` as explicit sbx overrides. Direct `pisb` shortcuts still follow `defaults.json`.
 - **Toolset:** RAW -> BASE -> FULL are built cumulative images. Each tier supports BOTH agents and every Pi provider. FULL includes docs/data/OCR/media, plus Playwright/Chromium, not LibreOffice/TeX/cloud/large ASR models. See layers/README.md.
-- **Interface:** terminal by default, or experimental direct-local Paseo for Pi. Paseo0.15.4 is installed in RAW/BASE/FULL; LIGHT is Pi terminal only. Paseo is only started/published when selected; the image is identical across interfaces.
+- **Interface:** terminal by default, or experimental direct-local Paseo for Pi. Paseo0.15.4 is installed in sbx RAW/BASE/FULL and ordinary-Docker BASE/FULL; LIGHT is Pi terminal only. Paseo is only started/published when selected; the image is identical across interfaces.
+- **Clipboard:** the host launcher enables sbx's `clipboard.textCopy` host setting when it is off, and the Pi entrypoint sets `PI_CLIPBOARD_OSC52=1` as a terminal fallback. Clipboard contents are neither read nor logged.
 - **Availability:** saved verification history is not cache inventory. The picker queries sbx, hides deleted refreshes, and offers explicit confirmed import/build recovery. Every launcher rechecks before session writes. See IMAGES.md.
 - Default remains **Pi + CommandCode GOAT + basic tools**.
 - Every launch is new local UUID + --rm, 10 CPUs/24 GiB by default. Only intended project files shared at their original absolute path; guest state discarded.

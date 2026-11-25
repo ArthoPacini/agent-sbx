@@ -65,18 +65,23 @@ def menu(root, tier, interface='terminal', rows=None, docker_check=None):
                                                   else 'Pinned — NOT cached; build + import')
     result = [{**pinned, 'action': 'launch' if in_sbx else 'provision', 'status': 'cached' if in_sbx else 'missing',
                'recovery': None if in_sbx else ('import' if in_docker else 'build'), 'label': label}]
-    for row in declared[1:]:
-        if not contains(row['image'], rows): continue
-        if interface == 'paseo' and not supports_paseo(row): continue
+    # Only the newest cached OS refresh is offered; older snapshots stay untouched.
+    cached_refresh = next((row for row in declared[1:]
+                           if contains(row['image'], rows)
+                           and (interface != 'paseo' or supports_paseo(row))), None)
+    if cached_refresh:
+        row = cached_refresh
         legacy = ' (terminal only)' if not supports_paseo(row) else ''
         versions=row.get('agentVersions',{})
         pi=versions.get('pi','') if isinstance(versions,dict) else ''
         if isinstance(pi,str) and pi and all(c in '0123456789.' for c in pi):legacy+=' [Pi '+pi+']'
         result.append({**row, 'action': 'launch', 'status': 'cached',
                        'label': 'OS refresh — cached in sbx ' + str(row.get('created', '')) + ' / ' + row['id'][:8] + legacy})
-    if in_sbx and in_docker and tier != 'light':
+    if tier != 'light':
+        # Always offer a fresh build path; selecting it is the explicit consent.
+        fresh = ('build the pinned base first' if not in_docker else 'keeps application pins and old cache')
         result.append({'id': 'update', 'action': 'update', 'status': 'new',
-                       'label': 'NEW apt refresh — build/test/import; keeps application pins'})
+                       'label': 'NEW OS refresh — apt-refresh a fresh image; ' + fresh})
     return result
 
 

@@ -3,6 +3,7 @@
 import errno,fcntl,json,os,pty,re,runpy,select,signal,struct,sys,termios,time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent.parent
+RESOURCES=runpy.run_path(str(ROOT/'lib/pisb_resources.py'))
 
 
 def drive(mode):
@@ -30,7 +31,17 @@ def drive(mode):
         if mode not in ('recovery-decline','recovery-import'):sys.argv.append('--dry-run')
         code=launcher['main']();sys.stdout.flush();sys.stderr.flush();os._exit(code)
     fcntl.ioctl(fd,termios.TIOCSWINSZ,struct.pack('HHHH',35,125,0,0))
-    output=bytearray();step=0;deadline=time.monotonic()+45;finished=False
+    tier_keys=b'\x1b' if mode=='cancel' else (b'\x1bOB\r' if mode=='cached' else (b'\r' if mode.startswith('empty-') or mode.startswith('recovery-') else b'\x1bOA\r'))
+    if mode=='light':tier_keys=b'\x1bOB\x1bOB\r'
+    sequence=[('Tool tier',tier_keys),('Agent /',b'\x1bOB\r' if mode=='cached' else b'\r')]
+    if mode!='cached':sequence.append(('Pi packages / add-ons',b'\r'))
+    sequence.extend([('Sandbox resources',b'\r'),
+                     (': Interface',b'\x1bOB\r' if mode in ('paseo-plan','empty-paseo') else b'\r'),
+                     (': Session',b'\r'),
+                     ('Instruction profile',b'\x1bOB\r' if mode=='cached' else b'\r'),
+                     (': Image',b'\x1bOB\r' if mode=='update-plan' else b'\r')])
+    if mode=='recovery-decline':sequence.append(('Build and import this image?',b'n\r'))
+    output=bytearray();position=0;deadline=time.monotonic()+45;finished=False
     try:
         while time.monotonic()<deadline:
             ready,_,_=select.select([fd],[],[],0.1)
@@ -42,22 +53,8 @@ def drive(mode):
                 if not chunk:finished=True;break
                 output.extend(chunk)
             text=output.decode(errors='replace')
-            if step==0 and 'Tool tier' in text:
-                keys=b'\x1b' if mode=='cancel' else (b'\x1bOB\r' if mode=='cached' else (b'\r' if mode.startswith('empty-') or mode.startswith('recovery-') else b'\x1bOA\r'))
-                if mode=='light':keys=b'\x1bOB\x1bOB\r'
-                os.write(fd,keys);step=1
-            elif step==1 and 'Agent /' in text:
-                os.write(fd,b'\x1bOB\x1bOB\x1bOB\x1bOB\r' if mode=='cached' else b'\r');step=2
-            elif step==2 and '3/6: Interface' in text:
-                os.write(fd,b'\x1bOB\r' if mode in ('paseo-plan','empty-paseo') else b'\r');step=3
-            elif step==3 and '4/6: Session' in text:
-                os.write(fd,b'\r');step=4
-            elif step==4 and 'Instruction profile' in text:
-                os.write(fd,b'\x1bOB\r' if mode=='cached' else b'\r');step=5
-            elif step==5 and '6/6: Image' in text:
-                os.write(fd,b'\x1bOB\r' if mode=='update-plan' else b'\r');step=6
-            elif step==6 and mode=='recovery-decline' and 'Build and import this image?' in text:
-                os.write(fd,b'n\r');step=7
+            if position<len(sequence) and sequence[position][0] in text:
+                os.write(fd,sequence[position][1]);position+=1
         if not finished:os.kill(pid,signal.SIGTERM);raise RuntimeError('Local dry-run TUI timed out')
         _,status=os.waitpid(pid,0)
         assert os.waitstatus_to_exitcode(status)==0
@@ -80,17 +77,24 @@ def drive(mode):
                 assert 'Plan only: no import/build/launch.' in text
             elif mode=='light':
                 assert selected['tier']=='light' and selected['interface']=='terminal'
-                assert selected['profile']=='commandcode'
+                assert selected['profile']=='pi'
                 assert '--tools' in matches[-1]['command'] and 'light' in matches[-1]['command']
             elif mode=='cached':
                 assert selected['tier']=='full' and selected['profile']=='claude'
+                assert 'Pi packages / add-ons' not in text
                 assert selected['instruction_profile']=='coding' and selected['interface']=='terminal'
             else:
-                assert selected['tier']=='raw' and selected['profile']=='commandcode'
+                assert selected['tier']=='raw' and selected['profile']=='pi'
+                assert 'Pi packages / add-ons' in text
                 assert selected['interface']=='paseo'
                 assert '--interface' in matches[-1]['command']
             assert selected['image_version']=='pinned' and selected['session']=='persistent'
             assert selected['resume'] is False
+            profile={row['id']:row for row in RESOURCES['PROFILES']}[selected['resources']]
+            if 'command' in matches[-1]:
+                command=matches[-1]['command']
+                assert command[command.index('--cpus')+1]==str(profile['cpus'])
+                assert command[command.index('--memory')+1]==profile['memory']
             assert matches[-1]['sandboxStarted'] is False
         elif mode=='recovery-decline':assert 'Cancelled; no import/build/launch.' in text
         elif mode=='update-plan':

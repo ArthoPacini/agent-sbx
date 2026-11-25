@@ -45,11 +45,11 @@ class ImageCacheTests(unittest.TestCase):
             for interface in ('terminal', 'paseo'):
                 for docker in (True, False):
                     menu = CACHE['menu'](root, 'base', interface, rows=[], docker_check=lambda image: docker)
-                    self.assertEqual(len(menu), 1)
-                    self.assertEqual(menu[0]['action'], 'provision')
+                    self.assertEqual([row['action'] for row in menu], ['provision', 'update'])
                     self.assertEqual(menu[0]['status'], 'missing')
                     self.assertIn('NOT cached', menu[0]['label'])
-                    self.assertNotIn('OS refresh', menu[0]['label'])
+                    self.assertNotIn('OS refresh — cached', ' '.join(row['label'] for row in menu))
+                    self.assertEqual(menu[-1]['id'], 'update')
             self.assertEqual((root / '.run/updates/history.json').read_bytes(), before)
 
     def test_only_actual_sbx_tags_are_launchable(self):
@@ -73,8 +73,8 @@ class ImageCacheTests(unittest.TestCase):
             rows = self.inventory(*(row['image'] for row in history))
             terminal = CACHE['menu'](root, 'base', 'terminal', rows=rows, docker_check=lambda image: False)
             paseo = CACHE['menu'](root, 'base', 'paseo', rows=rows, docker_check=lambda image: False)
-            self.assertEqual(len(terminal), 4)
-            self.assertEqual([row['id'] for row in paseo], ['pinned', 'b' * 32])
+            self.assertEqual([row['id'] for row in terminal], ['pinned', 'c' * 32, 'update'])
+            self.assertEqual([row['id'] for row in paseo], ['pinned', 'b' * 32, 'update'])
             with patch.dict(CACHE['require'].__globals__, {'inventory': lambda: rows}):
                 with self.assertRaisesRegex(RuntimeError, 'no Paseo'):
                     CACHE['require'](root, 'base', 'a' * 32, 'paseo')
@@ -83,8 +83,8 @@ class ImageCacheTests(unittest.TestCase):
         pinned = IMAGES['resolve'](ROOT, 'raw')['image']
         rows = self.inventory(pinned)
         menu = CACHE['menu'](ROOT, 'raw', rows=rows, docker_check=lambda image: False)
-        self.assertEqual(len(menu), 1)
-        self.assertEqual(menu[0]['action'], 'launch')
+        self.assertEqual([row['action'] for row in menu], ['launch', 'update'])
+        self.assertEqual(menu[0]['status'], 'cached')
         with patch.dict(CACHE['require'].__globals__, {'inventory': lambda: rows, 'docker_exists': Mock(side_effect=AssertionError)}):
             self.assertEqual(CACHE['require'](ROOT, 'raw'), pinned)
 

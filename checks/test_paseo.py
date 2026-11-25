@@ -102,6 +102,9 @@ class PaseoTests(unittest.TestCase):
         result = subprocess.run(['sh', '-n'], input=text, text=True, capture_output=True)
         self.assertEqual(result.returncode, 0)
         self.assertIn('--approve', GUEST['wrapper_text']([], 'allow'))
+        ordinary = GUEST['wrapper_text'](['--append-system-prompt', '/opt/pidc/runtime/AGENTS.md'], bootstrap=False)
+        self.assertNotIn('codex-bootstrap.mjs', ordinary)
+        self.assertIn("exec pi --no-approve", ordinary)
 
     def test_guest_configuration_disables_relay_and_optional_services(self):
         config = GUEST['config']('/guest/pi-entry', False)
@@ -138,14 +141,14 @@ class PaseoTests(unittest.TestCase):
         self.assertEqual(env['HTTP_PROXY'], 'http://proxy.invalid:8080')
 
     def test_launcher_plan_does_not_launch_or_prompt(self):
-        command = LAUNCHER['launch_command'](ROOT, ROOT / 'checks/base-audit-project', 'base', 'commandcode', interface='paseo')
+        command = LAUNCHER['launch_command'](ROOT, ROOT / 'checks/base-audit-project', 'base', 'pi', interface='paseo')
         self.assertIn('--interface', command)
         self.assertNotIn('--paseo-port', command)  # prompt only when actually launching
         result = subprocess.run([sys.executable, str(ROOT / 'bin/pisbl'), str(ROOT / 'checks/base-audit-project'),
                                  '--plan', '--interface', 'paseo'], capture_output=True, text=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(json.loads(result.stdout)['sandboxStarted'])
-        for values in ({'agent': 'claude'}, {'agent': 'commandcode', 'resume': True}):
+        for values in ({'agent': 'claude'}, {'agent': 'pi', 'resume': True}):
             with self.assertRaises(ValueError):
                 LAUNCHER['launch_command'](ROOT, ROOT / 'checks/base-audit-project', 'base', interface='paseo', **values)
 

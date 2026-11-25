@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 IMAGES = runpy.run_path(str(ROOT / 'lib/pisb_images.py'))
 PATHS = runpy.run_path(str(ROOT / 'lib/pisb_paths.py'))
 PROFILES = runpy.run_path(str(ROOT / 'lib/pisb_profiles.py'))
+ADDONS = runpy.run_path(str(ROOT / 'lib/pisb_addons.py'))
 
 
 def canonical_toolset(toolset):
@@ -21,7 +22,7 @@ def canonical_toolset(toolset):
     return toolset
 
 
-def render_spec(root: Path, flavor: str, toolset: str = 'base', image_version: str = 'pinned', profile_name: str = 'none', interface: str = 'terminal') -> dict:
+def render_spec(root: Path, flavor: str, toolset: str = 'base', image_version: str = 'pinned', profile_name: str = 'none', interface: str = 'terminal', addons=()) -> dict:
     """Read only this project's reviewed descriptor and instruction fragments."""
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", flavor):
         raise ValueError("flavour must contain lowercase letters/digits separated by hyphens")
@@ -36,6 +37,9 @@ def render_spec(root: Path, flavor: str, toolset: str = 'base', image_version: s
         raise ValueError("this renderer currently supports v2 sandbox kits only")
     if toolset == 'light' and (flavor != 'pi-commandcode' or interface != 'terminal'):
         raise ValueError('LIGHT is Pi-only and terminal-only; no Docker, Claude or Paseo')
+    addons = tuple(dict.fromkeys(ADDONS['normalize'](package) for package in addons))
+    if addons and flavor != 'pi-commandcode':
+        raise ValueError('Pi add-ons apply to the Pi harness only')
     common_file = 'common-light.md' if toolset == 'light' else 'common.md'
     common = (root / "agents" / common_file).read_text(encoding="utf-8").strip()
     profile = spec.setdefault("agentInstructions", {})
@@ -63,6 +67,15 @@ def render_spec(root: Path, flavor: str, toolset: str = 'base', image_version: s
         fragments.append((root / 'flavors' / flavor / 'AGENTS.md').read_text(encoding='utf-8').strip())
     profile['content'] = '\n\n---\n\n'.join(fragments) + '\n'
     if flavor == 'pi-commandcode':
+        packages = ['/opt/pi-commandcode', *addons]
+        for row in spec.setdefault('setup', {}).setdefault('files', []):
+            if row.get('path') == '/home/agent/.pi/agent/settings.json':
+                settings = json.loads(row['content'])
+                settings['packages'] = packages
+                row['content'] = json.dumps(settings, separators=(',', ':')) + '\n'
+                break
+        else:
+            raise ValueError('Pi kit is missing its guest settings file')
         # Guest-only code, not a host credential helper. No personal data is rendered.
         spec.setdefault('setup', {}).setdefault('files', []).append({
             'path': '/home/agent/.local/share/pisb/codex-bootstrap.mjs',
@@ -86,9 +99,9 @@ def render_spec(root: Path, flavor: str, toolset: str = 'base', image_version: s
     return spec
 
 
-def prepare(root: Path, flavor: str, toolset: str = 'base', image_version: str = 'pinned', profile_name: str = 'none', interface: str = 'terminal') -> Path:
+def prepare(root: Path, flavor: str, toolset: str = 'base', image_version: str = 'pinned', profile_name: str = 'none', interface: str = 'terminal', addons=()) -> Path:
     toolset = canonical_toolset(toolset)
-    spec = render_spec(root, flavor, toolset, image_version, profile_name, interface)
+    spec = render_spec(root, flavor, toolset, image_version, profile_name, interface, addons)
     kit_name = IMAGES['kit_name'](flavor,toolset,image_version)
     if profile_name != 'none':kit_name += '-p-' + profile_name
     if interface == 'paseo':kit_name += '-paseo'
@@ -106,9 +119,10 @@ def main() -> int:
     parser.add_argument('--image-version',default='pinned')
     parser.add_argument('--profile',default='none')
     parser.add_argument('--interface',default='terminal',choices=['terminal','paseo'])
+    parser.add_argument('--addon',action='append',default=[],metavar='SOURCE',help='npm:name, git:host/repo or https:// source (Pi only)')
     args = parser.parse_args()
     try:
-        kit = prepare(ROOT, args.flavor, args.tools, args.image_version, args.profile, args.interface)
+        kit = prepare(ROOT, args.flavor, args.tools, args.image_version, args.profile, args.interface, args.addon)
     except (OSError, ValueError) as error:
         parser.exit(1, f"pisb-prepare-kit: {error}\n")
     print(kit)

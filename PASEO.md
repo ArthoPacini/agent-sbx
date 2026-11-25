@@ -99,6 +99,16 @@ Current pinned images and new OS refreshes include Paseo. Legacy refreshes
 without a recorded Paseo version remain terminal-only and are not offered as
 Paseo launch choices. A future Pi plugin manager remains separate work.
 
+## Ordinary Docker: pidc / pidcl
+
+BASE and FULL ordinary-Docker images also bundle pinned Paseo. `pidcl` offers an
+Interface step for BASE/FULL + Pi, and `pidc --interface paseo` starts the same
+direct-local daemon. Docker publishes only `127.0.0.1:<host-port>:6767`, relay is
+off, and the container-private password/home/history are removed with the
+container. The selected host `.pi` profile is mounted RW, as in terminal pidc
+mode. LIGHT and native Claude are terminal-only. Rebuild BASE/FULL after
+upgrading to pick up the new image recipe.
+
 ## Image packaging and size
 
 The normal tier build installs pinned `@getpaseo/cli@0.15.4` from a checked-in

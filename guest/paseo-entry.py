@@ -29,13 +29,13 @@ def config(wrapper, web_ui=True):
     }
 
 
-def wrapper_text(arguments, trust='ignore'):
+def wrapper_text(arguments, trust='ignore', bootstrap=True):
     if trust not in {'ignore', 'allow'}: raise ValueError('Invalid project-trust selection')
     # Bundled providers are declared in the guest's Pi settings, so bare Pi,
     # Paseo catalog probes, and regular sessions all discover the same package.
     command = ['pi', '--approve' if trust == 'allow' else '--no-approve', *arguments]
-    return ('#!/bin/sh\nset -eu\n'
-            'node /home/agent/.local/share/pisb/codex-bootstrap.mjs\n'
+    bootstrap_line = 'node /home/agent/.local/share/pisb/codex-bootstrap.mjs\n' if bootstrap else ''
+    return ('#!/bin/sh\nset -eu\n' + bootstrap_line +
             'exec ' + shlex.join(command) + ' "$@"\n')
 
 
@@ -45,13 +45,13 @@ def write_private(path, content, mode=0o600):
     path.chmod(mode)
 
 
-def prepare(home, arguments, web_ui=True, trust='ignore'):
+def prepare(home, arguments, web_ui=True, trust='ignore', bootstrap=True):
     home = Path(home)
     if home.is_symlink(): raise ValueError('Guest Paseo home cannot be a symlink')
     home.mkdir(parents=True, exist_ok=True, mode=0o700)
     home.chmod(0o700)
     wrapper = home / 'pi-entry'
-    write_private(wrapper, wrapper_text(arguments, trust), 0o700)
+    write_private(wrapper, wrapper_text(arguments, trust, bootstrap), 0o700)
     write_private(home / 'config.json', json.dumps(config(wrapper, web_ui), indent=2) + '\n')
     return home
 
@@ -71,7 +71,8 @@ def main():
     if not sys.stdin.isatty(): raise ValueError('A terminal is required for private password setup')
     web_ui = os.environ.get('PISB_PASEO_WEB_UI', 'on') == 'on'
     trust = os.environ.get('PISB_PASEO_TRUST', 'ignore')
-    home = prepare(Path.home() / '.local/share/pisb/paseo', sys.argv[1:], web_ui, trust)
+    bootstrap = os.environ.get('PISB_PASEO_BOOTSTRAP', '1') != '0'
+    home = prepare(Path.home() / '.local/share/pisb/paseo', sys.argv[1:], web_ui, trust, bootstrap)
     env = environment(home, web_ui)
     print('Set a temporary Paseo connection password below. It is not a model-provider login.', flush=True)
     result = subprocess.run(['paseo', 'daemon', 'set-password', '--home', str(home)], env=env)
@@ -81,9 +82,14 @@ def main():
     if not re.fullmatch(r'\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}', password_hash):
         raise ValueError('Paseo refused: password authentication was not configured')
     (home / 'config.json').chmod(0o600)
-    print('Paseo direct-local server starting; relay OFF. Ctrl-C stops/removes this guest.\n'
-          'Paseo UI history is guest-only; Pi transcripts follow --sessions.\n'
-          'Use the original project path in Paseo; worktrees outside it are guest-only.', flush=True)
+    if bootstrap:
+        print('Paseo direct-local server starting; relay OFF. Ctrl-C stops/removes this guest.\n'
+              'Paseo UI history is guest-only; Pi transcripts follow --sessions.\n'
+              'Use the original project path in Paseo; worktrees outside it are guest-only.', flush=True)
+    else:
+        print('Paseo direct-local server starting; relay OFF. Ctrl-C stops/removes this container.\n'
+              'Paseo UI history and password are container-only; the shared Pi profile/sessions persist.\n'
+              'Use the original project path in Paseo.', flush=True)
     os.execvpe('paseo', ['paseo', 'daemon', 'run', '--home', str(home)], env)
 
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Six-step TUI: tier -> agent -> interface -> session -> instructions -> image."""
+"""Guided TUI: tier -> harness -> (Pi add-ons) -> resources -> interface -> session -> instructions -> image."""
 import argparse
 import curses
 import json
@@ -15,22 +15,26 @@ SESSIONS=runpy.run_path(str(ROOT/'lib/pisb_sessions.py'))
 PROFILES=runpy.run_path(str(ROOT/'lib/pisb_profiles.py'))
 PASEO=runpy.run_path(str(ROOT/'lib/pisb_paseo.py'))
 CACHE=runpy.run_path(str(ROOT/'lib/pisb_image_cache.py'))
-AGENTS=[('commandcode','Pi + CommandCode GOAT'),('openrouter','Pi + OpenRouter'),
-        ('deepseek','Pi + DeepSeek API'),('codex','Pi + OpenAI Codex legacy subscription'),
-        ('claude','Native Claude Code subscription')]
+ADDONS=runpy.run_path(str(ROOT/'lib/pisb_addons.py'))
+RESOURCES=runpy.run_path(str(ROOT/'lib/pisb_resources.py'))
+AGENTS=[('pi','Pi'),('claude','Native Claude Code subscription')]
 TIERS=[('raw','RAW - agents/private Docker foundation'),('base','BASE - small coding utilities (default)'),
        ('full','FULL - documents/data/OCR/media + browser'),
        ('light','LIGHT - Alpine, Pi terminal only; no Docker/Paseo')]
 
 
-def launch_command(root,workspace,tier,agent,version='pinned',native_args=(),sessions='persistent',instruction_profile='none',resume=False,interface='terminal',paseo=None):
-    if agent=='chatgpt':agent='codex'
+def launch_command(root,workspace,tier,agent,version='pinned',native_args=(),sessions='persistent',instruction_profile='none',resume=False,interface='terminal',paseo=None,cpus=None,memory=None):
+    if agent=='chatgpt':agent='pi'
     if tier not in {'raw','base','full','light'} or agent not in {a[0] for a in AGENTS}:raise ValueError('Invalid launcher selection')
     IMAGES['resolve'](root,tier,version)
     if tier=='light' and (agent=='claude' or interface!='terminal'):
         raise ValueError('LIGHT is Pi-only and terminal-only; no Docker, Claude or Paseo')
     command=[sys.executable,str(Path(root)/'bin/pisb-run'),'pi',str(workspace),'--tools',tier,
              '--image-version',version,'--sessions',sessions]
+    if cpus is not None or memory is not None:
+        if cpus is None or memory is None:raise ValueError('Pass both cpus and memory for a resource override')
+        cpus,memory=RUNNER['validate_resources'](cpus,memory)
+        command.extend(['--cpus',str(cpus),'--memory',memory])
     if interface not in {'terminal','paseo'}:raise ValueError('Unknown interface')
     if interface=='paseo':
         if agent=='claude' or native_args or resume:
@@ -42,8 +46,7 @@ def launch_command(root,workspace,tier,agent,version='pinned',native_args=(),ses
                             '--paseo-project-trust',public['project_trust']])
     elif paseo:raise ValueError('Paseo settings require the Paseo interface')
     if instruction_profile!='none':command.extend(['--profile',instruction_profile])
-    if agent=='claude':command.extend(['--agent','claude'])
-    else:command.extend(['--provider',agent])
+    command.extend(['--agent',agent])
     prefix=[]
     if resume:prefix=['-c'] if agent=='claude' else ['--continue']
     if prefix or native_args:command.extend(['--',*prefix,*native_args])
@@ -72,66 +75,154 @@ def draw_menu(screen,step,total,title,options,index,footer):
         elif key in (10,13,curses.KEY_ENTER):return index
 
 
+def prompt_text(screen,step,total,title,footer,label,initial=''):
+    value=initial
+    try:curses.curs_set(1)
+    except curses.error:pass
+    try:
+        while True:
+            screen.erase();height,width=screen.getmaxyx()
+            if height<12 or width<55:
+                screen.addnstr(0,0,'Enlarge terminal (55x12 minimum), or Esc to cancel.',max(width-1,0))
+            else:
+                screen.addnstr(0,2,'pisbl - disposable coding sandbox',width-4,curses.A_BOLD)
+                screen.addnstr(2,2,f'Step {step}/{total}: {title}',width-4,curses.A_BOLD)
+                screen.addnstr(4,3,label,width-6)
+                screen.addnstr(6,3,'> '+value,width-6)
+                try:screen.move(6,5+len(value))
+                except curses.error:pass
+                screen.addnstr(height-4,2,footer,width-4)
+                screen.addnstr(height-2,2,'Type a package name  Enter: save  Backspace: delete  Esc: cancel',width-4)
+            screen.refresh();key=screen.getch()
+            if key==27:return None
+            if key in (curses.KEY_BACKSPACE,127,8):value=value[:-1]
+            elif key in (10,13,curses.KEY_ENTER):return value
+            elif 32<=key<127:value+=chr(key)
+    finally:
+        try:curses.curs_set(0)
+        except curses.error:pass
+
+
+def draw_addons(screen,root,footer,step,total):
+    index=0;notice=''
+    while True:
+        try:rows=ADDONS['load'](root)
+        except ValueError as exc:rows=[];notice=str(exc)
+        enabled=sum(1 for row in rows if row['enabled'])
+        options=['Continue — keep saved add-ons ('+str(enabled)+' enabled)']
+        options+=[('[x] ' if row['enabled'] else '[ ] ')+row['spec'] for row in rows]
+        options.append('Add package…')
+        if rows:options.append('Remove package…')
+        index=max(0,min(index,len(options)-1))
+        hint=footer+(' | '+notice if notice else '')
+        answer=draw_menu(screen,step,total,'Pi packages / add-ons',options,index,hint)
+        if answer in (None,'back'):return answer
+        if answer==0:return 'next'
+        if 1<=answer<=len(rows):
+            row=rows[answer-1]
+            state=ADDONS['toggle'](root,row['spec'])
+            notice=('Enabled ' if state else 'Disabled ')+row['spec']
+            index=answer;continue
+        if answer==len(rows)+1:
+            value=prompt_text(screen,step,total,'Add Pi package',footer,
+                              'npm package name or npm:/git:/https:// source')
+            if value:
+                try:
+                    spec=ADDONS['add'](root,value);notice='Saved and enabled '+spec
+                    index=1
+                except ValueError as exc:notice='Not added: '+str(exc)
+            continue
+        if rows and answer==len(rows)+2:
+            choice=draw_menu(screen,step,total,'Remove Pi add-on',[row['spec'] for row in rows]+['Cancel'],0,footer)
+            if isinstance(choice,int) and choice<len(rows):
+                spec=rows[choice]['spec'];ADDONS['remove'](root,spec);notice='Removed '+spec;index=0
+            continue
+
+
 def choose(screen,root,workspace,defaults):
     screen.keypad(True)
     try:curses.curs_set(0)
     except curses.error:pass
-    tier_index=1;agent_index=next((i for i,a in enumerate(AGENTS) if a[0]=={'chatgpt':'codex'}.get(defaults['provider'],defaults['provider'])),0)
-    instruction_index=0;interface_index=0;interface='terminal';step=0
-    footer=str(workspace)+f" | {defaults['cpus']} CPUs / {defaults['memory']} | fresh --rm"
+    tier_index=1
+    default_agent={'chatgpt':'pi'}.get(defaults['provider'],defaults['provider'])
+    agent_index=next((i for i,a in enumerate(AGENTS) if a[0]==default_agent),0)
+    saved_resource=RESOURCES['load'](root)['id']
+    resource_index=next((i for i,row in enumerate(RESOURCES['PROFILES']) if row['id']==saved_resource),0)
+    instruction_index=0;interface_index=0;interface='terminal';step_index=0
     while True:
-        if step==0:
-            answer=draw_menu(screen,1,6,'Tool tier',[x[1] for x in TIERS],tier_index,footer)
+        footer=str(workspace)+' | '+RESOURCES['summary'](RESOURCES['PROFILES'][resource_index])+' | fresh --rm'
+        pi_agent=AGENTS[agent_index][0]=='pi'
+        flow=['tier','agent']+(['addons'] if pi_agent else [])+['resources','interface','session','instructions','image']
+        total=len(flow);step_index=min(step_index,len(flow)-1)
+        name=flow[step_index]
+        if name=='tier':
+            answer=draw_menu(screen,1,total,'Tool tier',[x[1] for x in TIERS],tier_index,footer)
             if answer in (None,'back'):return None
-            tier_index=answer;step=1
-        elif step==1:
+            tier_index=answer;step_index=1
+        elif name=='agent':
             allowed=[i for i,row in enumerate(AGENTS) if TIERS[tier_index][0]!='light' or row[0]!='claude']
             current=allowed.index(agent_index) if agent_index in allowed else 0
-            answer=draw_menu(screen,2,6,'Agent / starting Pi provider',[AGENTS[i][1] for i in allowed],current,footer)
+            answer=draw_menu(screen,2,total,'Agent / harness',[AGENTS[i][1] for i in allowed],current,footer)
             if answer is None:return None
-            if answer=='back':step=0;continue
-            agent_index=allowed[answer];step=2
-        elif step==2:
+            if answer=='back':step_index=0;continue
+            agent_index=allowed[answer];step_index=2
+        elif name=='addons':
+            answer=draw_addons(screen,root,footer,step_index+1,total)
+            if answer is None:return None
+            if answer=='back':step_index=1;continue
+            step_index+=1
+        elif name=='resources':
+            options=[RESOURCES['label'](row) for row in RESOURCES['PROFILES']]
+            answer=draw_menu(screen,step_index+1,total,'Sandbox resources',options,resource_index,footer)
+            if answer is None:return None
+            if answer=='back':step_index-=1;continue
+            resource_index=answer
+            chosen_resource=RESOURCES['PROFILES'][answer]
+            if chosen_resource['id']!=saved_resource:
+                RESOURCES['save'](root,chosen_resource['id']);saved_resource=chosen_resource['id']
+            step_index+=1
+        elif name=='interface':
             options=['Terminal - normal agent session']
             if AGENTS[agent_index][0]!='claude' and TIERS[tier_index][0]!='light':
                 options.append('Paseo - direct from this Mac (experimental; relay OFF)')
-            answer=draw_menu(screen,3,6,'Interface',options,min(interface_index,len(options)-1),footer)
+            answer=draw_menu(screen,step_index+1,total,'Interface',options,min(interface_index,len(options)-1),footer)
             if answer is None:return None
-            if answer=='back':step=1;continue
-            interface_index=answer;interface='paseo' if answer==1 else 'terminal';step=3
-        elif step==3:
+            if answer=='back':step_index-=1;continue
+            interface_index=answer;interface='paseo' if answer==1 else 'terminal';step_index+=1
+        elif name=='session':
             agent=AGENTS[agent_index][0];agent_key='claude' if agent=='claude' else 'pi'
             rows=SESSIONS['entries'](workspace,agent_key)
             options=['New persistent session' if interface=='terminal' else 'New Paseo server - save Pi transcripts (not UI history)']
             if rows and interface=='terminal':options+=['Resume last session','Manage saved sessions']
             options+=['New ephemeral session (not saved)']
-            answer=draw_menu(screen,4,6,'Session',options,0,footer)
+            answer=draw_menu(screen,step_index+1,total,'Session',options,0,footer)
             if answer is None:return None
-            if answer=='back':step=2;continue
+            if answer=='back':step_index-=1;continue
             if options[answer]=='Manage saved sessions':
                 return {'manage':True,'agent':agent_key}
             resume=options[answer]=='Resume last session'
             sessions='off' if options[answer].startswith('New ephemeral') else 'persistent'
-            step=4;session_choice=(sessions,resume)
-        elif step==4:
+            session_choice=(sessions,resume);step_index+=1
+        elif name=='instructions':
             instruction_profiles=[('none','Environment only')]+[(p['id'],p['title']) for p in PROFILES['listing'](root)]
             labels=[title for _,title in instruction_profiles]
-            answer=draw_menu(screen,5,6,'Instruction profile',labels,instruction_index,footer)
+            answer=draw_menu(screen,step_index+1,total,'Instruction profile',labels,instruction_index,footer)
             if answer is None:return None
-            if answer=='back':step=3;continue
-            instruction_index=answer;step=5
+            if answer=='back':step_index-=1;continue
+            instruction_index=answer;step_index+=1
         else:
             tier=TIERS[tier_index][0];images=CACHE['menu'](root,tier,interface)
             labels=[row['label'] for row in images]
             available=sum(row['status']=='cached' for row in images)
-            answer=draw_menu(screen,6,6,'Image — '+str(available)+' available in sbx',labels,0,footer)
+            answer=draw_menu(screen,step_index+1,total,'Image — '+str(available)+' available in sbx',labels,0,footer)
             if answer is None:return None
-            if answer=='back':step=4;continue
+            if answer=='back':step_index-=1;continue
             chosen=images[answer]
             instruction=instruction_profiles[instruction_index][0]
             return {'tier':tier,'profile':AGENTS[agent_index][0],'session':session_choice[0],
                     'resume':session_choice[1],'instruction_profile':instruction,'image_version':chosen['id'],
-                    'interface':interface,'image_action':chosen['action'],'image_recovery':chosen.get('recovery')}
+                    'interface':interface,'image_action':chosen['action'],'image_recovery':chosen.get('recovery'),
+                    'resources':RESOURCES['PROFILES'][resource_index]['id']}
 
 
 def main():
@@ -140,8 +231,8 @@ def main():
     parser.add_argument('--dry-run',action='store_true',help='interactive menus, then print plan WITHOUT build/launch')
     parser.add_argument('--plan',action='store_true',help='noninteractive public command plan ONLY')
     parser.add_argument('--tier',default='base',choices=['raw','base','full','light'])
-    parser.add_argument('--agent',choices=[a[0] for a in AGENTS],help='agent/provider shortcut')
-    parser.add_argument('--profile',help='agent/provider shortcut (legacy) or instruction profile name')
+    parser.add_argument('--agent',choices=[a[0] for a in AGENTS],help='harness shortcut: pi or claude')
+    parser.add_argument('--profile',help='harness shortcut (pi|claude) or instruction profile name')
     parser.add_argument('--instruction-profile',default='none',help='optional profile folder name')
     parser.add_argument('--image-version',default='pinned')
     parser.add_argument('--interface',default='terminal',choices=['terminal','paseo'],help='interface for --plan')
@@ -149,6 +240,7 @@ def main():
     parser.add_argument('--paseo-web-ui',choices=['on','off'])
     parser.add_argument('--paseo-project-trust',choices=['ignore','allow'])
     parser.add_argument('--session',default='new',choices=['new','resume','off'])
+    parser.add_argument('--resources',choices=[row['id'] for row in RESOURCES['PROFILES']],help='pisbl sandbox CPU/RAM profile (default: saved, shipped standard)')
     parser.add_argument('--sessions',default='persistent',choices=['persistent','off'],help=argparse.SUPPRESS)
     argv=sys.argv[1:]
     if '--' in argv:
@@ -160,15 +252,17 @@ def main():
     instruction=args.instruction_profile
     if args.profile:
         if args.profile in {a[0] for a in AGENTS}:agent=args.profile
+        elif args.profile in {'commandcode','openrouter','deepseek','codex','chatgpt'}:agent='pi'
         else:instruction=args.profile
     try:
         defaults=RUNNER['load_defaults'](ROOT)
         workspace=RUNNER['validate_workspace']([args.workspace])
         if args.plan:
-            selected={'tier':args.tier,'profile':agent or defaults['provider'],
+            resource=RESOURCES['by_id'](args.resources) if args.resources else RESOURCES['load'](ROOT)
+            selected={'tier':args.tier,'profile':agent or 'pi',
                       'session':'off' if args.session=='off' else 'persistent',
                       'resume':args.session=='resume','instruction_profile':instruction,
-                      'image_version':args.image_version,'interface':args.interface}
+                      'image_version':args.image_version,'interface':args.interface,'resources':resource['id']}
         else:
             if not sys.stdin.isatty() or not sys.stdout.isatty():raise ValueError('Interactive terminal required; use --plan for a no-launch review')
             selected=curses.wrapper(choose,ROOT,workspace,defaults)
@@ -176,6 +270,7 @@ def main():
             if selected.get('manage'):
                 result=subprocess.run([sys.executable,str(ROOT/'bin/pisb-sessions'),'list',str(workspace),'--agent',selected['agent']])
                 return result.returncode
+        resource=RESOURCES['by_id'](selected.get('resources') or RESOURCES['load'](ROOT)['id'])
         paseo=None
         if any(value is not None for value in (args.paseo_port,args.paseo_web_ui,args.paseo_project_trust)):
             paseo=PASEO['options'](args.paseo_port or 'auto',args.paseo_web_ui or 'on',args.paseo_project_trust or 'ignore')
@@ -183,7 +278,7 @@ def main():
         launch_command(ROOT,workspace,selected['tier'],selected['profile'],
             'pinned' if selected['image_version']=='update' else selected['image_version'],native,
             selected.get('session','persistent'),selected.get('instruction_profile','none'),selected.get('resume',False),
-            selected.get('interface','terminal'),paseo)
+            selected.get('interface','terminal'),paseo,resource['cpus'],resource['memory'])
         if selected.get('instruction_profile','none')!='none':PROFILES['read'](ROOT,selected['instruction_profile'])
         if selected.get('image_action')=='provision':
             image=IMAGES['resolve'](ROOT,selected['tier'],selected['image_version'])['image']
@@ -216,7 +311,7 @@ def main():
             print('Cached new image '+row['image']+' ('+row['id'][:12]+').',flush=True)
         command=launch_command(ROOT,workspace,selected['tier'],selected['profile'],selected['image_version'],native,
             selected.get('session','persistent'),selected.get('instruction_profile','none'),selected.get('resume',False),
-            selected.get('interface','terminal'),paseo)
+            selected.get('interface','terminal'),paseo,resource['cpus'],resource['memory'])
         if args.plan or args.dry_run:
             print(json.dumps({'selection':selected,'command':command,'sandboxStarted':False,'updated':False},indent=2));return 0
         print('Launching '+selected['tier']+' / '+selected['profile']+' / '+selected.get('interface','terminal')+' / '+selected['image_version'][:12],flush=True)

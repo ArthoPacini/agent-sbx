@@ -55,6 +55,10 @@ def docker_health(image):
 def inventory():return json.loads(subprocess.check_output(['sbx','ls','--json'],text=True,timeout=20))
 
 
+def docker_image_exists(image):
+    return subprocess.run(['docker','image','inspect','--format','{{.Id}}',image],capture_output=True,timeout=20).returncode==0
+
+
 def sandbox_health(root,image,folder,tier):
     spec={'schemaVersion':'2','kind':'sandbox','name':'os-refresh-health',
       'sandbox':{'image':image,'entrypoint':['python3','/home/agent/pisb-image-health.py']},
@@ -116,6 +120,9 @@ def refresh(root,tier):
     folder=PATHS['paths'](root).updates/identifier;folder.mkdir(parents=True)
     (folder/'plan.json').write_text(json.dumps(plan,indent=2)+'\n')
     parent=plan['parentImage']
+    if not docker_image_exists(parent):
+        print('Pinned '+tier.upper()+' base is absent from Docker; building it before this explicit refresh.',flush=True)
+        subprocess.run([sys.executable,str(ROOT/'bin/pisb-build'),'--target',tier,'--build-only','--yes'],check=True)
     metadata=json.loads(subprocess.check_output(['docker','image','inspect',parent],text=True,timeout=20))[0]
     if shutil.disk_usage(folder).free<metadata['Size']*2:raise RuntimeError('Insufficient conservative update/export disk headroom; no pruning performed')
     before=docker_health(parent)

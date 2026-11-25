@@ -11,7 +11,8 @@ Two explicit runtimes live in this repository:
 
 BASE (Debian slim, Pi + Claude) is default; LIGHT is Alpine/Pi-only; FULL adds
 coding checks, documents/data/PDF/OCR/media/diagrams and Chromium. No Docker
-access inside the container, no sbx proxy, no Paseo. A separate container-specific
+access inside the container and no sbx proxy. BASE/FULL can optionally start the
+bundled Paseo browser interface; LIGHT stays Pi terminal-only. A separate container-specific
 instruction chain is appended without rewriting host instructions. This is a
 **trusted-project mode**: real profile credentials/settings are accessible to the
 agent, unlike sbx placeholders.
@@ -41,9 +42,10 @@ Disposable Docker Sandboxes for coding agents. One project is shared with the gu
 | FULL | `pisbf` | `agent-sbx-full:browser-v5` | Base plus documents, OCR, media, browser |
 | LIGHT | `pisb --tools light` | `agent-sbx-light:alpine-v1` | Alpine; Pi terminal only, **no Docker/Paseo/Claude** |
 
-Both agents work on RAW/BASE/FULL (LIGHT is Pi-only):
+Both harnesses work on RAW/BASE/FULL (LIGHT is Pi-only):
 
-- Pi with CommandCode, OpenRouter, direct DeepSeek API, or the existing OpenAI Codex legacy login
+- Pi — providers (CommandCode, OpenRouter, direct DeepSeek API, legacy OpenAI
+  Codex login) are configured inside Pi and are not separate launcher choices
 - Native Claude Code with a Claude subscription
 
 RAW/BASE/FULL share each tier image between agents/interfaces, with Paseo installed but only started when selected. LIGHT is a smaller, separate terminal-only Alpine preset. Pi and Claude receive identical environment instructions; only `AGENTS.md` versus `CLAUDE.md` differs.
@@ -94,15 +96,21 @@ pisb auth status     # configured or missing
 
 ### Pi plugins
 
-CommandCode is bundled and enabled by default in every tier. Other Pi packages
-are managed with Pi's own project-local commands:
+CommandCode is bundled and enabled by default in every tier. `pisbl` has a
+**Pi packages / add-ons** step for the Pi harness: continue with the saved list,
+toggle saved packages, or type a short name such as `pi-knowledge` (saved as
+`npm:pi-knowledge`). Enabled packages are installed by Pi when the disposable
+guest starts. The host list is public settings only (`addons.json` in a source
+checkout, `~/.config/pisb/addons.json` when installed).
+
+You can still manage one project with Pi's own commands:
 
 ```sh
 pi install --local --approve npm:@scope/pi-package@1.2.3
 pi remove --local --approve npm:@scope/pi-package
 ```
 
-There is no host-side add-on toggle list yet. See [PLUGINS.md](PLUGINS.md).
+See [PLUGINS.md](PLUGINS.md).
 
 | Provider | Host setup |
 | --- | --- |
@@ -148,6 +156,26 @@ pisb --agent claude -- -c
 
 Each launch gets a fresh UUID name and is removed on exit. The project is mounted at its original path. Only project files and saved sessions persist.
 
+On the host, the launcher enables sbx's `clipboard.textCopy` setting when it is
+off so Pi/Claude copy shortcuts reach the Mac clipboard. Pi also sets
+`PI_CLIPBOARD_OSC52=1` as a terminal fallback. Clipboard contents are never read
+or logged by the launcher.
+
+`pisbl` also has a **Sandbox resources** step with pre-defined profiles:
+
+| Profile | CPUs | RAM |
+| --- | --- | --- |
+| Compact | 4 | 8 GB |
+| Balanced | 8 | 16 GB |
+| Standard (default) | 10 | 24 GB |
+| Large | 16 | 32 GB |
+
+The selection is saved in `resources.json` (source checkout) or
+`~/.config/pisb/resources.json` (installed) and is passed to sbx as explicit
+`--cpus`/`--memory` overrides for `pisbl` launches. Direct `pisb`/`pisbr`/`pisbf`
+launches keep using `defaults.json`. `pisbl --plan --resources large` previews a
+noninteractive choice.
+
 ## Updated release
 
 Image-managed pins now include Node26, npm12.2.2, Pi1.5.2, Claude2.1.325,
@@ -159,9 +187,12 @@ Restart into a current pinned image to use it; running agents keep their old ima
 ## Image cache and recovery
 
 `pisbl` checks **live sbx inventory**. Deleted OS refreshes no longer appear as
-cached merely because they exist in saved history. With an empty cache, step 6
-shows zero available and offers to **import from Docker** or **build + import**,
-with confirmation. Both interfaces use the same current tier images.
+cached merely because they exist in saved history. At most the newest cached OS
+refresh is listed. A **NEW OS refresh** action is always available for
+RAW/BASE/FULL, so a fresh image can be built without relying on old cache
+entries; if the pinned Docker parent is missing, it is built first. With an empty
+cache, step 6 shows zero available and offers pinned import/build plus the NEW
+refresh path. Both interfaces use the same current tier images.
 
 Docker and sbx have separate image stores. Direct launchers check availability
 before creating sessions/guests. No silent downloads, `--pull missing`, pruning,
@@ -175,14 +206,18 @@ mode and needs no separate overlay:
 ```sh
 pisbl                         # choose Interface → Paseo
 # or: pisb --interface paseo
+
+pidcl                         # BASE/FULL + Pi → Interface → Paseo
+# or: pidc --interface paseo
 ```
 
 Selecting Paseo asks only for the host port and project `.pi` trust, then an
 official hidden guest password prompt. The browser UI is always on. The daemon
-runs inside the guest, relay off, with a password-protected host port bound only
-to `127.0.0.1`. **Pi only initially.** Real model calls through Paseo remain
-untested; upstream npm dependency advisories remain. See [PASEO.md](PASEO.md) for
-security, exact verification scope, and guest-only Paseo history limits.
+runs inside the guest/container, relay off, with a password-protected host port
+bound only to `127.0.0.1`. **Pi only initially**; LIGHT and native Claude do not
+offer it. Real model calls through Paseo remain untested; upstream npm dependency
+advisories remain. See [PASEO.md](PASEO.md) for security, exact verification
+scope, and guest-only Paseo history limits.
 
 ## Sessions
 
@@ -205,7 +240,7 @@ pisb sessions list
 pisb sessions rm <id> --yes
 ```
 
-`pisbl` selects tier, agent/provider, interface, session, instruction profile, and image. Terminal mode offers new, resume-last, and manage-sessions; Paseo starts a new server and can save Pi transcripts, but not its UI history. Session transcripts may contain sensitive prompts and tool output. Treat them as private.
+`pisbl` selects tier, harness (Pi or Claude), Pi add-ons, interface, session, instruction profile, and image. Terminal mode offers new, resume-last, and manage-sessions; Paseo starts a new server and can save Pi transcripts, but not its UI history. Session transcripts may contain sensitive prompts and tool output. Treat them as private.
 
 ## Instruction profiles
 
@@ -255,6 +290,8 @@ Purge preserves the source checkout, project `.pisb` sessions, unlisted secrets/
 | Source/recipes | clone directory |
 | Installed code | `~/.local/share/pisb/versions/` |
 | Settings | `~/.config/pisb/defaults.json` |
+| Pi add-ons | `~/.config/pisb/addons.json` |
+| pisbl resource profile | `~/.config/pisb/resources.json` |
 | Personal profiles | `~/.config/pisb/profiles/` |
 | Public auth metadata and image history | `~/.local/state/pisb/` |
 | Build cache and kits | `~/.cache/pisb/` |
