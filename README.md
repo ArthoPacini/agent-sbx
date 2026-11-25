@@ -116,11 +116,28 @@ See [PLUGINS.md](PLUGINS.md).
 | --- | --- |
 | CommandCode GOAT | `sbx secret set-custom --host api.commandcode.ai --env COMMAND_CODE_API_KEY` |
 | OpenRouter | `sbx secret set openrouter` |
+| GitHub read-only token (`gh`) | `sbx secret set github` |
 | DeepSeek API | `sbx secret set-custom --host api.deepseek.com --env DEEPSEEK_API_KEY` |
 | OpenAI Codex legacy subscription | `bin/pisb-register-codex` |
 | Claude subscription | `bin/pisb-claude-setup` |
 
 Run provider setup only on the host, in your own terminal. Read [AUTH.md](AUTH.md) for details. Never run `/login` inside a sandbox.
+
+### GitHub read-only access
+
+RAW/BASE/FULL include `gh`; ordinary-Docker BASE/FULL include it too. Configure a
+fine-grained token with only read permissions (Contents, Pull requests, Metadata;
+optionally Issues/Checks/Actions).
+
+- sbx: `sbx secret set github` once on the host. The proxy supplies `GH_TOKEN`
+  and rejects writes server-side if the token is read-only.
+- pidcl: the **GitHub access** step saves a token in
+  `~/.config/pisb/github-token` with mode 0600 and mounts it read-only into the
+  container; `pidc --no-github` skips it.
+
+Agent guidance says access is read-only, never attempt comments/reviews/merges/
+pushes, and fall back to `git fetch` PR refs for code when `gh` is unavailable.
+LIGHT has no `gh`. See [AUTH.md](AUTH.md) and [DOCKER.md](DOCKER.md).
 
 ## Use
 

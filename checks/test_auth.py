@@ -16,12 +16,12 @@ class AuthTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root=Path(temporary);auth=root/'.run/auth';auth.mkdir(parents=True)
             missing=AUTH['providers'](root,available=[])
-            self.assertEqual({row['id'] for row in missing},{'commandcode','openrouter','deepseek','codex','claude'})
+            self.assertEqual({row['id'] for row in missing},{'commandcode','openrouter','github','deepseek','codex','claude'})
             self.assertTrue(all(row['status']=='missing' for row in missing))
             (auth/'codex-placeholder-id.json').write_text(json.dumps({'version':1,'id':'a'*32}))
             (auth/'claude-placeholder-id.json').write_text(json.dumps({'version':1,'id':'b'*32}))
             custom={'COMMAND_CODE_API_KEY':'sbx-cs-CC123','DEEPSEEK_API_KEY':'sbx-cs-DS456'}
-            known={'openrouter',*custom.values(),*AUTH['CODEX']['placeholders']('a'*32).values(),
+            known={'openrouter','github',*custom.values(),*AUTH['CODEX']['placeholders']('a'*32).values(),
                    'sk-ant-oat01-pisb-'+'b'*32}
             configured=AUTH['providers'](root,data={'services':known,'custom':custom})
             self.assertTrue(all(row['status']=='configured' for row in configured))
@@ -81,7 +81,7 @@ class AuthTests(unittest.TestCase):
     def test_auth_status_cli_is_safe_and_readable(self):
         result=subprocess.run([sys.executable,str(ROOT/'bin/pisb-auth'),'status'],capture_output=True,text=True,timeout=20)
         self.assertEqual(result.returncode,0)
-        for label in ('CommandCode GOAT','OpenRouter','DeepSeek API','OpenAI Codex legacy','Claude subscription'):
+        for label in ('CommandCode GOAT','OpenRouter','GitHub read-only token','DeepSeek API','OpenAI Codex legacy','Claude subscription'):
             self.assertIn(label,result.stdout)
         self.assertNotIn('sk-ant-oat01',result.stdout)
         self.assertNotIn('--value',result.stdout)

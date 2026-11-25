@@ -30,10 +30,10 @@ Measured custom content:
 
 | Tier | Words | Chars | Lines | Rough tokens (chars/4) |
 |---|---:|---:|---:|---:|
-| raw | 436 | 2,461 | 69 | 615 |
-| base | 642 | 3,623 | 104 | 906 |
-| full | 994 | 5,703 | 170 | 1,426 |
-| light | 257 | 1,694 | 24 | 424 |
+| raw | 509 | 2,989 | 73 | 748 |
+| base | 715 | 4,151 | 108 | 1,038 |
+| full | 1,067 | 6,231 | 174 | 1,558 |
+| light | 293 | 1,917 | 27 | 480 |
 
 The prompt covers:
 
@@ -43,6 +43,7 @@ The prompt covers:
 - persistent project sessions
 - non-interactive commands, bounded output, project tests/builds
 - isolated Python environments
+- GitHub read-only guidance and Git PR-ref fallback
 - private Docker/Compose on standard tiers; explicit absence on Alpine LIGHT
 - host-proxied placeholder credentials, no `/login`, no host config/SSH mounts
 - host-controlled network policy

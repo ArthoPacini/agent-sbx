@@ -225,12 +225,28 @@ class PidcTests(unittest.TestCase):
     def test_picker_offers_paseo_only_for_pi_base_or_full(self):
         picker = runpy.run_path(str(ROOT / 'bin/pidcl'))
         screen = Mock()
-        with patch.dict(picker['choose'].__globals__, {'menu': Mock(side_effect=[0, 0, 1, 0])}):
+        with patch.dict(picker['choose'].__globals__, {'menu': Mock(side_effect=[0, 0, 1, 0, 0])}):
             selected = picker['choose'](screen, ROOT, True)
         self.assertEqual(selected, {'image': 'base', 'agent': 'pi', 'interface': 'paseo', 'profile': 'none'})
-        with patch.dict(picker['choose'].__globals__, {'menu': Mock(side_effect=[0, 1, 0])}):
+        with patch.dict(picker['choose'].__globals__, {'menu': Mock(side_effect=[0, 1, 0, 0])}):
             selected = picker['choose'](screen, ROOT, True)
         self.assertEqual(selected, {'image': 'base', 'agent': 'claude', 'profile': 'none', 'interface': 'terminal'})
+
+    def test_read_only_github_token_is_mounted_without_appearing_in_create_args(self):
+        token = self.base / 'github-token'; token.write_text('github_pat_PUBLIC_SYNTHETIC_ONLY\n'); token.chmod(0o600)
+        plan = self.plan(github_token_file=token)
+        command = plan['create']; joined = ' '.join(command)
+        self.assertTrue(plan['githubTokenMounted'])
+        self.assertIn('target=/run/pidc/github-token,readonly', joined)
+        self.assertIn('PIDC_GITHUB_TOKEN_FILE=/run/pidc/github-token', command)
+        self.assertNotIn('github_pat_PUBLIC_SYNTHETIC_ONLY', joined)
+        self.assertTrue(any(row.get('kind') == 'github-token' and row.get('access') == 'ro' for row in plan['mounts']))
+        token.chmod(0o644)
+        with self.assertRaisesRegex(ValueError, '0600'):
+            self.plan(github_token_file=token)
+        token.unlink()
+        with self.assertRaises(ValueError):
+            self.plan(github_token_file=token)
 
     def test_base_recipe_bundles_paseo_but_light_stays_terminal(self):
         base = (ROOT / 'containers/base/Dockerfile').read_text()

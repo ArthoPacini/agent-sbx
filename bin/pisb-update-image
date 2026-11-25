@@ -9,7 +9,7 @@ PATHS=runpy.run_path(str(ROOT/'lib/pisb_paths.py'))
 HEALTH='''import json,subprocess,platform
 from pathlib import Path
 versions={}
-for name,args in [('pi',['pi','--version']),('claude',['/usr/local/bin/claude','--version']),('node',['node','--version']),('python',['python3','--version']),('compose',['docker','compose','version','--short']),('paseo',['paseo','--version'])]:
+for name,args in [('pi',['pi','--version']),('claude',['/usr/local/bin/claude','--version']),('node',['node','--version']),('python',['python3','--version']),('compose',['docker','compose','version','--short']),('paseo',['paseo','--version']),('gh',['gh','--version'])]:
  r=subprocess.run(args,capture_output=True,text=True,timeout=20);assert r.returncode==0
  versions[name]=(r.stdout+r.stderr).strip()
 versions['commandcode']=json.loads(Path('/opt/pi-commandcode/package.json').read_text())['version']
@@ -136,7 +136,7 @@ def refresh(root,tier):
     print('Public build log: '+str(folder/'build.log'),flush=True)
     run(['docker','build','--pull=false','--no-cache','--progress=plain','-t',image,str(context)],folder/'build.log',timeout=1800)
     after=docker_health(image)
-    for app in ('pi','claude','commandcode','paseo'):
+    for app in ('pi','claude','commandcode','paseo','gh'):
         if before['versions'][app]!=after['versions'][app]:raise RuntimeError('Pinned agent unexpectedly changed; image not offered for launch')
     (folder/'public-health.json').write_text(json.dumps({'before':before,'after':after},indent=2)+'\n')
     if tier=='full':

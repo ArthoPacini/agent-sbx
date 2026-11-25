@@ -76,15 +76,16 @@ store. No `sbx template load` or sbx image-cache lookup is involved.
 
 BASE includes bash, git, jq, rg/fd, curl, archives, file, Python3/venv and process
 tools. LIGHT includes bash/BusyBox, git, jq, rg/fd and curl; no Python or Claude.
-GitHub CLI (`gh`) is not installed. Plain `git` remains available, with interactive
-credential prompts disabled—no GitHub login/setup is performed. A private or
-unavailable Git-sourced plugin can still fail to install; the launcher does not
-remove or rewrite your package declarations to hide that failure.
+BASE/FULL include GitHub CLI (`gh`) with optional read-only token support; LIGHT
+omits it. Plain `git` remains available, with interactive credential prompts
+disabled—no GitHub login/setup is performed. A private or unavailable Git-sourced
+plugin can still fail to install; the launcher does not remove or rewrite your
+package declarations to hide that failure.
 
 FULL adds document/data/PDF/OCR/media/diagram tooling, coding checks, Playwright
 and Chromium; its tool stack shares the repository's updated Python/binary locks.
 BASE and FULL bundle Paseo (installed but only started when selected); LIGHT omits
-it. No preset includes Docker CLI/daemon, Compose, gh, cloud SDKs or large speech
+it. No preset includes Docker CLI/daemon, Compose, cloud SDKs or large speech
 models. BASE/LIGHT do not include the FULL document/browser stack. This BASE is
 not the identical toolset as sbx BASE. The old docs image remains available through `agent pi-docs`; the new
 coding-only BASE default is intentional.
@@ -117,6 +118,20 @@ mounted read-write, so this remains trusted-project mode.
 LIGHT does not include Python/Paseo and stays terminal-only. BASE/FULL images
 must be rebuilt after upgrading because the image recipe hash changes when Paseo
 is added. See [PASEO.md](PASEO.md) for limits and dependency advisories.
+
+## GitHub read-only access
+
+BASE and FULL include `gh`. `pidcl` has a **GitHub access** step; the token is
+saved in `~/.config/pisb/github-token` with mode 0600 and mounted read-only at
+`/run/pidc/github-token`. The entrypoint reads it into `GH_TOKEN` and configures
+Git to use `gh auth git-credential`; the value never appears in `docker create`
+arguments or `docker inspect` environment. Use `pidc --no-github` to skip it.
+
+Create a fine-grained token with read-only Contents/Pull requests/Metadata
+(optional Issues/Checks/Actions). The agent instructions allow `gh pr view`,
+`gh pr diff`, `gh pr checkout`, `gh pr checks` and similar reads, forbid writes,
+and fall back to plain Git PR refs when `gh` is unavailable. LIGHT has no `gh`.
+See [AUTH.md](AUTH.md).
 
 ## Exactly what is shared
 

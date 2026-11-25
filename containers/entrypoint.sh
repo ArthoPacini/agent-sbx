@@ -18,6 +18,17 @@ if [ "${PIDC_AGENT:-pi}" = pi ]; then
     chown "$uid:$gid" "$HOME/.pi/agent/$cache"
   done
 fi
+# The token is mounted read-only at a fixed guest path. Read it here (as root)
+# rather than putting it in `docker create` args/inspect. Never print it.
+if [ -n "${PIDC_GITHUB_TOKEN_FILE:-}" ] && [ -r "$PIDC_GITHUB_TOKEN_FILE" ]; then
+  GH_TOKEN=$(cat "$PIDC_GITHUB_TOKEN_FILE")
+  export GH_TOKEN GH_PROMPT_DISABLED=1
+  if command -v gh >/dev/null 2>&1; then
+    export GIT_CONFIG_COUNT=1
+    export GIT_CONFIG_KEY_0=credential.https://github.com.helper
+    export GIT_CONFIG_VALUE_0='!gh auth git-credential'
+  fi
+fi
 if command -v gosu >/dev/null 2>&1; then
   exec gosu "$uid:$gid" "$@"
 else

@@ -35,8 +35,9 @@ def drive(mode):
     if mode=='light':tier_keys=b'\x1bOB\x1bOB\r'
     sequence=[('Tool tier',tier_keys),('Agent /',b'\x1bOB\r' if mode=='cached' else b'\r')]
     if mode!='cached':sequence.append(('Pi packages / add-ons',b'\r'))
-    sequence.extend([('Sandbox resources',b'\r'),
-                     (': Interface',b'\x1bOB\r' if mode in ('paseo-plan','empty-paseo') else b'\r'),
+    sequence.append(('Sandbox resources',b'\r'))
+    if mode!='light':sequence.append(('GitHub access',b'\r'))
+    sequence.extend([(': Interface',b'\x1bOB\r' if mode in ('paseo-plan','empty-paseo') else b'\r'),
                      (': Session',b'\r'),
                      ('Instruction profile',b'\x1bOB\r' if mode=='cached' else b'\r'),
                      (': Image',b'\x1bOB\r' if mode=='update-plan' else b'\r')])

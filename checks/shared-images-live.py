@@ -13,21 +13,21 @@ BUILD = runpy.run_path(str(ROOT / 'bin/pisb-build'))
 HEALTH = '''import json,shutil,socket,subprocess
 from pathlib import Path
 versions={}
-for name,args in [('pi',['pi','--version']),('claude',['claude','--version']),('paseo',['paseo','--version']),('node',['node','--version']),('npm',['npm','--version']),('uv',['uv','--version'])]:
+for name,args in [('pi',['pi','--version']),('claude',['claude','--version']),('paseo',['paseo','--version']),('gh',['gh','--version']),('node',['node','--version']),('npm',['npm','--version']),('uv',['uv','--version'])]:
  r=subprocess.run(args,capture_output=True,text=True,timeout=30);assert r.returncode==0
  versions[name]=(r.stdout+r.stderr).strip()
 versions['commandcode']=json.loads(Path('/opt/pi-commandcode/package.json').read_text())['version']
 expected=json.loads(%r)
-for name in ('pi','claude','paseo','commandcode','npm'):assert versions[name].startswith(expected[name+'Version'])
+for name in ('pi','claude','paseo','gh','commandcode','npm'):assert versions[name].startswith(expected[name+'Version'])
 assert versions['node'].startswith('v'+str(expected['nodeMajor'])+'.')
 assert expected['uvVersion'] in versions['uv']
-assert shutil.which('gh') is None
+assert shutil.which('gh')
 for name in json.loads(%r):assert shutil.which(name),name
 with socket.socket() as client:
  client.settimeout(1);assert client.connect_ex(('127.0.0.1',6767))!=0
 processes=subprocess.check_output(['ps','-eo','args'],text=True)
 assert 'paseo daemon run' not in processes
-print(json.dumps({'versions':versions,'paseoInstalled':True,'paseoDaemonStarted':False,'port6767Closed':True}))
+print(json.dumps({'versions':versions,'paseoInstalled':True,'githubCliInstalled':True,'paseoDaemonStarted':False,'port6767Closed':True}))
 '''
 
 

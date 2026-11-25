@@ -17,8 +17,13 @@ LAUNCHER=runpy.run_path(str(ROOT/'bin/pisbl'))
 class ReleaseTests(unittest.TestCase):
     def test_runtime_versions_are_shared_by_both_builders(self):
         dc=DC['manifest'](ROOT)
-        for key in ('piVersion','npmVersion','claudeVersion','uvImage'):
+        for key in ('piVersion','npmVersion','claudeVersion','paseoVersion','ghVersion','uvImage'):
             self.assertEqual(dc[key],LOCK[key])
+        self.assertTrue(LOCK['gh']['url'].startswith('https://github.com/cli/cli/releases/download/'))
+        self.assertRegex(LOCK['gh']['sha256'],r'^[a-f0-9]{64}$')
+        for recipe in ('layers/paseo/Dockerfile','containers/base/Dockerfile'):
+            text=(ROOT/recipe).read_text()
+            self.assertIn('gh',text)
         dependencies=json.loads((ROOT/'layers/paseo/package.json').read_text())['dependencies']
         self.assertEqual(dependencies['@earendil-works/pi-coding-agent'],LOCK['piVersion'])
         self.assertEqual(dependencies['npm'],LOCK['npmVersion'])

@@ -6,4 +6,4 @@ Alpine Linux (musl), Node.js 26, npm 12.2.2 and Pi 1.5.2. Claude is not supporte
 - git: version control; jq: JSON; rg/fd: search.
 - curl and CA certificates: HTTPS.
 
-No Python, compiler toolchain, Docker access, document/OCR/browser stack, cloud SDKs or speech models are included.
+No Python, compiler toolchain, GitHub CLI, Docker access, document/OCR/browser stack, cloud SDKs or speech models are included.

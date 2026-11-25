@@ -19,6 +19,7 @@
 ## Code and network
 
 - `git` — version control.
+- `gh` — GitHub CLI (read-only PR/issues access when configured; not guaranteed).
 - `curl` — HTTP client.
 - `wget` — HTTP download.
 - `openssl` — TLS, certificates, hashes.

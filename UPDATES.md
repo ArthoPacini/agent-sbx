@@ -59,8 +59,8 @@ python3 bin/pidc-build --image all --yes
 BASE remains default. LIGHT is Alpine/Pi-only. FULL inherits BASE's Pi/Claude and
 adds the coding checks, document/data/PDF/OCR/media/diagram stack plus Chromium.
 FULL is Debian-based: it is not a giant Alpine compatibility experiment.
-None of these ordinary-Docker images include a Docker CLI/daemon/socket, gh,
-Paseo or sbx credential proxy.
+None of these ordinary-Docker images include a Docker CLI/daemon/socket or sbx
+credential proxy. BASE/FULL include Paseo and GitHub CLI (`gh`); LIGHT omits both.
 
 The current Pi1.5.2 is intentionally newer than the old Docker/host generation
 0.99.1. Only synthetic API-key/profile fixtures were used to test migration and
@@ -116,7 +116,8 @@ interactive credential prompts. There is no GitHub login/setup or SSH forwarding
 Safe reports under `.run/checks/` record versions and synthetic fixture results:
 
 - pidc BASE/LIGHT/FULL: native profile/project write-through, non-root UID,
-  cache isolation, Pi RPC + profile extension, no Docker/gh, exact owned cleanup.
+  cache isolation, Pi RPC + profile extension, no Docker, exact owned cleanup;
+  BASE/FULL add gh read-only token mounting and optional Paseo.
 - Both FULL images: Office creation/extraction, PDF/OCR/data/media fixtures and
   local Chromium/diagram/browser checks.
 - Standard sbx tiers: updated app versions, shared layers, no automatic Paseo

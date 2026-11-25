@@ -56,6 +56,7 @@ def build(root, image, dry=False, force=False):
                 if filename == 'claude' and hashlib.sha256(payload).hexdigest() != artifact['binarySha256']:
                     raise ValueError('Claude binary hash mismatch')
                 (folder / filename).write_bytes(payload)
+        RELEASE['stage_gh'](root, folder)
     shutil.copyfile(Path(root) / 'containers' / image / 'Dockerfile', folder / 'Dockerfile')
     shutil.copyfile(Path(root) / 'containers/entrypoint.sh', folder / 'entrypoint.sh')
     if image == 'base':

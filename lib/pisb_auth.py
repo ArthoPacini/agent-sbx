@@ -146,6 +146,7 @@ def providers(root,available=None,data=None):
     add('commandcode','CommandCode GOAT',commandcode_command(data),
         [cc] if cc else [])
     add('openrouter','OpenRouter',['sbx','secret','set','openrouter'],['openrouter'])
+    add('github','GitHub read-only token',['sbx','secret','set','github'],['github'])
     ds=deepseek_placeholder(data) or registry_placeholder(auth,'deepseek')
     add('deepseek','DeepSeek API',deepseek_command(data),[ds] if ds else [])
     codex_id=identifier(auth,'codex-placeholder-id.json')

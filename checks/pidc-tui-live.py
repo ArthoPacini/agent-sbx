@@ -22,9 +22,16 @@ def drive(mode, project, home):
     pid, fd = pty.fork()
     if pid == 0:
         os.environ['TERM'] = 'xterm-256color'
-        os.execv(sys.executable, [sys.executable, str(ROOT / 'bin/pidcl'), str(project), '--config-home', str(home), '--dry-run'])
+        os.execv(sys.executable, [sys.executable, str(ROOT / 'bin/pidcl'), str(project), '--config-home', str(home), '--dry-run', '--no-github'])
     fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 30, 135, 0, 0))
-    output = bytearray(); stage = 0; done = False; deadline = time.monotonic() + 30
+    image_keys = b'\x1b' if mode == 'cancel' else (b'\x1bOB\r' if mode == 'light' else (b'\x1bOB\x1bOB\r' if mode == 'full' else b'\r'))
+    sequence = [(': Image', image_keys), (': Agent', b'\x1bOB\r' if mode == 'claude' else b'\r')]
+    if mode in ('base', 'full'):
+        sequence.append((': Interface', b'\r'))
+    if mode in ('base', 'full', 'claude'):
+        sequence.append((': GitHub access', b'\r'))
+    sequence.append((': Instructions', b'\x1bOB\r' if mode == 'light' else b'\r'))
+    output = bytearray(); position = 0; done = False; deadline = time.monotonic() + 30
     try:
         while time.monotonic() < deadline:
             ready, _, _ = select.select([fd], [], [], 0.1)
@@ -36,12 +43,8 @@ def drive(mode, project, home):
                 if not data: done = True; break
                 output.extend(data)
             text = output.decode(errors='replace')
-            if stage == 0 and 'Step 1/3: Image' in text:
-                os.write(fd, b'\x1b' if mode == 'cancel' else (b'\x1bOB\r' if mode == 'light' else (b'\x1bOB\x1bOB\r' if mode == 'full' else b'\r'))); stage = 1
-            elif stage == 1 and 'Agent' in text:
-                os.write(fd, b'\x1bOB\r' if mode == 'claude' else b'\r'); stage = 2
-            elif stage == 2 and 'Instructions' in text:
-                os.write(fd, b'\x1bOB\r' if mode == 'light' else b'\r'); stage = 3
+            if position < len(sequence) and sequence[position][0] in text:
+                os.write(fd, sequence[position][1]); position += 1
         if not done:
             os.kill(pid, signal.SIGTERM); os.waitpid(pid, 0)
             (ROOT / '.run/checks/pidc-tui-timeout.txt').write_bytes(output)
@@ -64,6 +67,7 @@ def drive(mode, project, home):
             assert 'sbx' not in plan['create']
             assert plan['workspace'] == str(project)
             assert plan['profile'] == ('coding' if mode == 'light' else 'none')
+            assert plan['interface'] == 'terminal' and plan['githubTokenMounted'] is False
         assert not (home / '.pi').exists() and not (home / '.claude').exists()
         print(json.dumps({'mode': mode, 'result': 'PASS', 'realContainerStarted': False, 'profileCreated': False}))
     finally: os.close(fd)

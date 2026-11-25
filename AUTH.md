@@ -8,6 +8,7 @@ All setup below runs **on the host**, in your own terminal. Never paste a secret
 | --- | --- | --- |
 | CommandCode GOAT | `sbx secret set-custom --host api.commandcode.ai --env COMMAND_CODE_API_KEY` | `pisb` default |
 | OpenRouter | `sbx secret set openrouter` | `pisb --provider openrouter` |
+| GitHub read-only token | `sbx secret set github` | `gh` in RAW/BASE/FULL guests |
 | DeepSeek API | `sbx secret set-custom --host api.deepseek.com --env DEEPSEEK_API_KEY` | `pisb --provider deepseek` |
 | OpenAI Codex subscription | `bin/pisb-register-codex` | `pisb --provider codex` |
 | Claude subscription | `bin/pisb-claude-setup` | `pisb --agent claude` |
@@ -95,6 +96,47 @@ pisb --provider deepseek
 The default direct model is `deepseek/deepseek-flash` in `deepseek_model`; edit
 defaults.json or pass `--model deepseek/<model-id>`. Direct DeepSeek is also
 available inside Pi's `/model` picker after the credential is configured.
+
+## GitHub read-only token (`gh`)
+
+Create a **fine-grained personal access token** at GitHub → Settings → Developer
+settings → Personal access tokens → Fine-grained tokens. Restrict it to the
+repositories the agent may inspect and set repository permissions to read-only:
+
+- Contents: Read
+- Pull requests: Read
+- Metadata: Read
+- Optional: Issues, Checks, Commit statuses, Actions: Read
+
+Do not use a classic PAT for private repositories: its `repo` scope is read/write.
+Do not rely on a bot account's role alone; the token permissions are what block
+comments, reactions, approvals and merges.
+
+Store it on the host:
+
+```sh
+sbx secret set github
+```
+
+Paste the token at the hidden prompt. This is sbx's GitHub proxy secret: the guest
+receives only a placeholder, and the host proxy substitutes it for GitHub traffic.
+With a read-only token, `git push`, comments, reviews, approvals and merges are
+rejected by GitHub. RAW/BASE/FULL include `gh`; LIGHT does not.
+
+Inside a guest, use read-only commands:
+
+```sh
+gh pr list
+gh pr view 123 --comments
+gh pr diff 123
+gh pr checkout 123
+gh pr checks 123
+```
+
+If `gh` is missing or unauthenticated, fetch PR code with
+`git fetch origin '+refs/pull/*/head:refs/remotes/origin/pr/*'`; descriptions,
+reviews and comments live only on GitHub. Never run `gh auth login` in a guest,
+print a token, or ask for one in chat.
 
 ## OpenAI Codex subscription
 
@@ -201,6 +243,7 @@ See [UNINSTALL.md](UNINSTALL.md) for full removal.
 ## Rules
 
 - Credentials belong on the host, never in this repository.
+- Ordinary-Docker `pidcl` stores a GitHub token only in `~/.config/pisb/github-token` with mode 0600; it is mounted read-only and never placed in `docker create` arguments or `docker inspect` environment.
 - Do not read or print auth files. Do not copy host `~/.pi` or `~/.claude`.
 - Do not run `/login` inside a sandbox.
 - Do not put real values in `--value`, `--token`, environment files, project files, images, or chat.

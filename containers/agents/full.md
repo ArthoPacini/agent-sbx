@@ -12,4 +12,4 @@ BASE's Node.js 26, npm 12.2.2, Pi 1.5.2 and Claude Code 2.1.325, plus:
 - yq, Ruff, ast-grep, actionlint, hadolint, ShellCheck/shfmt, CMake/Ninja, GNU coding utilities: development checks.
 
 Use `python-docs` (the image-owned Python environment) for document/data tools.
-No Docker access, GitHub CLI, Paseo, LibreOffice, TeX, cloud SDKs or large speech models are included.
+No Docker access, Paseo, LibreOffice, TeX, cloud SDKs or large speech models are included.

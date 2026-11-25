@@ -18,6 +18,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parent.parent
 DC = runpy.run_path(str(ROOT / 'lib/pidc.py'))
 PASEO = runpy.run_path(str(ROOT / 'lib/pisb_paseo.py'))
+GITHUB = runpy.run_path(str(ROOT / 'lib/pisb_github.py'))
 
 
 def parse(arguments):
@@ -34,6 +35,7 @@ def parse(arguments):
     parser.add_argument('--paseo-port', help='auto or host loopback port 1024..65535')
     parser.add_argument('--paseo-web-ui', choices=['on', 'off'])
     parser.add_argument('--paseo-project-trust', choices=['ignore', 'allow'])
+    parser.add_argument('--no-github', action='store_true', help='do not mount the saved read-only GitHub token')
     parser.add_argument('--cpus', type=int)
     parser.add_argument('--memory')
     parser.add_argument('--no-tty', action='store_true', help='headless native --print/--version use')
@@ -52,10 +54,18 @@ def main(arguments=None):
         if args.interface == 'paseo':
             paseo = PASEO['options'](args.paseo_port or 'auto', args.paseo_web_ui or 'on',
                                      args.paseo_project_trust or 'ignore')
+        github_token_file = None
+        if not args.no_github:
+            github_status = GITHUB['pidc_status'](ROOT)
+            if github_status in {'invalid', 'unsafe-permissions'}:
+                print('pidc: saved GitHub token ignored (' + GITHUB['summary'](github_status) +
+                      '); reconfigure with pidcl or fix the file mode.', file=sys.stderr, flush=True)
+            else:
+                github_token_file = GITHUB['pidc_token_file'](ROOT)
         plan = DC['plan'](ROOT, args.workspace, args.image, args.agent, args.config_home,
                           args.profile, native, args.cpus, args.memory,
                           tty=not args.no_tty and (args.dry_run or (sys.stdin.isatty() and sys.stdout.isatty())),
-                          interface=args.interface, paseo=paseo)
+                          interface=args.interface, paseo=paseo, github_token_file=github_token_file)
         if args.dry_run:
             print(json.dumps(plan, indent=2)); return 0
         DC['ensure_engine']()
@@ -68,6 +78,9 @@ def main(arguments=None):
         if plan.get('interface') == 'paseo':
             print('pidc: Paseo address http://127.0.0.1:' + plan['paseo']['port'] +
                   ' (set the temporary password in this terminal). Ctrl-C stops/removes the container.',
+                  file=sys.stderr, flush=True)
+        if plan.get('githubTokenMounted'):
+            print('pidc: read-only GitHub token mounted for gh/git (no token value printed).',
                   file=sys.stderr, flush=True)
         result = subprocess.run(plan['create'], capture_output=True, text=True, check=True)
         candidate = result.stdout.strip()

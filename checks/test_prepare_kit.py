@@ -58,7 +58,7 @@ class PrepareKitTests(unittest.TestCase):
 
     def test_active_profiles_have_a_small_context_budget_and_keep_core_rules(self):
         for flavor in ('pi-commandcode','claude'):
-            for tier,budget in (('raw',3000),('base',4200),('full',6500)):
+            for tier,budget in (('raw',3300),('base',4600),('full',6900)):
                 with self.subTest(flavor=flavor,tier=tier):
                     content=RENDERER['render_spec'](ROOT,flavor,tier)['agentInstructions']['content']
                     self.assertLessEqual(len(content),budget)

@@ -9,3 +9,6 @@ You are in a disposable Alpine Linux VM managed by Docker Sandboxes, separate fr
 - `sudo` affects only this guest. Use non-interactive, bounded commands and run project tests. Use project-local Python environments for dependencies.
 - Alpine uses musl and BusyBox; GNU/glibc-specific flags and prebuilt binaries may not work. Use the tools listed below and check `command -v` before assuming optional software.
 - The host controls sandbox networking. Report blocked hosts; do not disable TLS verification.
+
+## GitHub
+LIGHT does not include `gh`. If pull-request metadata is needed, report that it is unavailable in this preset; fetch PR code only through already-configured Git refs, never request tokens or run `gh auth login`.

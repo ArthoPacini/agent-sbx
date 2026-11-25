@@ -23,7 +23,7 @@ def manifest(root):
     if data.get('version') != 1 or set(data['images']) != {'base', 'light', 'full'}:
         raise ValueError('Invalid Docker image manifest')
     release = json.loads((Path(root) / data['runtimeLock']).read_text())
-    for key in ('piVersion', 'claudeVersion', 'npmVersion', 'paseoVersion', 'uvImage', 'mermaidVersion'):
+    for key in ('piVersion', 'claudeVersion', 'npmVersion', 'paseoVersion', 'ghVersion', 'uvImage', 'mermaidVersion'):
         data[key] = release[key]
     data['images']['base']['parent'] = release['nodeDebian']
     data['images']['light']['parent'] = release['nodeAlpine']
@@ -128,7 +128,8 @@ def prepare_configuration(home, agent):
 
 
 def plan(root, project, image='base', agent='pi', config_home=None, profile='none', native=(),
-         cpus=None, memory=None, uid=None, gid=None, tty=True, interface='terminal', paseo=None):
+         cpus=None, memory=None, uid=None, gid=None, tty=True, interface='terminal', paseo=None,
+         github_token_file=None):
     data = manifest(root)
     if image not in data['images'] or agent not in data['images'][image]['agents']:
         raise ValueError('This image does not support that agent; LIGHT is Pi-only')
@@ -147,6 +148,13 @@ def plan(root, project, image='base', agent='pi', config_home=None, profile='non
         if public['port'] == 'auto': public['port'] = str(PASEO['host_port']('auto'))
     else:
         public = None
+    token_file = None
+    if github_token_file:
+        token_file = safe_path(github_token_file)
+        if token_file.is_symlink() or not token_file.is_file():
+            raise ValueError('GitHub token must be a regular file')
+        if token_file.stat().st_mode & 0o077:
+            raise ValueError('GitHub token file must have mode 0600')
     home = safe_path(config_home or Path.home())
     if not home.is_dir(): raise ValueError('Configuration home does not exist')
     project = workspace(project, home, agent)
@@ -181,6 +189,10 @@ def plan(root, project, image='base', agent='pi', config_home=None, profile='non
     if cpus is not None: command += ['--cpus', str(cpus)]
     if memory is not None: command += ['--memory', memory]
     mounts = [{'source': str(project), 'target': str(project), 'access': 'rw', 'kind': 'project'}]
+    if token_file:
+        command += ['--mount', 'type=bind,source=' + str(token_file) + ',target=/run/pidc/github-token,readonly',
+                    '--env', 'PIDC_GITHUB_TOKEN_FILE=/run/pidc/github-token']
+        mounts.append({'source': str(token_file), 'target': '/run/pidc/github-token', 'access': 'ro', 'kind': 'github-token'})
     for source in configuration(home, agent):
         command += ['--mount', 'type=bind,source=' + str(source) + ',target=' + str(source)]
         mounts.append({'source': str(source), 'target': str(source), 'access': 'rw', 'kind': 'agent-profile'})
@@ -198,5 +210,5 @@ def plan(root, project, image='base', agent='pi', config_home=None, profile='non
     return {'runtime': 'plain-docker', 'image': ref, 'preset': image, 'agent': agent, 'name': name,
             'workspace': str(project), 'configHome': str(home), 'profile': profile, 'mounts': mounts, 'create': command,
             'instructions': instructions, 'contextDestination': RUNTIME_CONTEXT,
-            'interface': interface, 'paseo': public,
+            'interface': interface, 'paseo': public, 'githubTokenMounted': bool(token_file),
             'realProfileShared': True, 'sbxProxy': False, 'dockerSocketMounted': False, 'started': False}

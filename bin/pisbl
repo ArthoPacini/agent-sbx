@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guided TUI: tier -> harness -> (Pi add-ons) -> resources -> interface -> session -> instructions -> image."""
+"""Guided TUI: tier -> harness -> (Pi add-ons) -> resources -> (GitHub) -> interface -> session -> instructions -> image."""
 import argparse
 import curses
 import json
@@ -17,6 +17,7 @@ PASEO=runpy.run_path(str(ROOT/'lib/pisb_paseo.py'))
 CACHE=runpy.run_path(str(ROOT/'lib/pisb_image_cache.py'))
 ADDONS=runpy.run_path(str(ROOT/'lib/pisb_addons.py'))
 RESOURCES=runpy.run_path(str(ROOT/'lib/pisb_resources.py'))
+GITHUB=runpy.run_path(str(ROOT/'lib/pisb_github.py'))
 AGENTS=[('pi','Pi'),('claude','Native Claude Code subscription')]
 TIERS=[('raw','RAW - agents/private Docker foundation'),('base','BASE - small coding utilities (default)'),
        ('full','FULL - documents/data/OCR/media + browser'),
@@ -139,6 +140,27 @@ def draw_addons(screen,root,footer,step,total):
             continue
 
 
+def draw_github(screen,root,footer,step,total):
+    notice=''
+    while True:
+        status=GITHUB['sbx_status']()
+        options=['Continue — '+GITHUB['summary'](status),
+                 'Configure/update read-only GitHub token (host-only)']
+        answer=draw_menu(screen,step,total,'GitHub access',options,0,footer+(' | '+notice if notice else ''))
+        if answer in (None,'back'):return answer
+        if answer==0:return 'next'
+        if answer==1:
+            curses.def_prog_mode();curses.endwin()
+            try:
+                print('Host-only GitHub token setup. Paste a fine-grained READ-ONLY token at the hidden prompt.',flush=True)
+                code=subprocess.run(GITHUB['sbx_setup_command']()).returncode
+                input('Press Enter to return to the launcher.')
+            finally:
+                curses.reset_prog_mode();screen.refresh()
+            notice='GitHub token setup finished.' if code==0 else 'GitHub token setup failed; check the terminal output.'
+            continue
+
+
 def choose(screen,root,workspace,defaults):
     screen.keypad(True)
     try:curses.curs_set(0)
@@ -152,7 +174,9 @@ def choose(screen,root,workspace,defaults):
     while True:
         footer=str(workspace)+' | '+RESOURCES['summary'](RESOURCES['PROFILES'][resource_index])+' | fresh --rm'
         pi_agent=AGENTS[agent_index][0]=='pi'
-        flow=['tier','agent']+(['addons'] if pi_agent else [])+['resources','interface','session','instructions','image']
+        flow=(['tier','agent']+(['addons'] if pi_agent else [])+['resources']
+              + (['github'] if TIERS[tier_index][0]!='light' else [])
+              + ['interface','session','instructions','image'])
         total=len(flow);step_index=min(step_index,len(flow)-1)
         name=flow[step_index]
         if name=='tier':
@@ -180,6 +204,11 @@ def choose(screen,root,workspace,defaults):
             chosen_resource=RESOURCES['PROFILES'][answer]
             if chosen_resource['id']!=saved_resource:
                 RESOURCES['save'](root,chosen_resource['id']);saved_resource=chosen_resource['id']
+            step_index+=1
+        elif name=='github':
+            answer=draw_github(screen,root,footer,step_index+1,total)
+            if answer is None:return None
+            if answer=='back':step_index-=1;continue
             step_index+=1
         elif name=='interface':
             options=['Terminal - normal agent session']

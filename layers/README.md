@@ -63,7 +63,7 @@ Browser-v3 archive .run/images/tiers-v2-new.tar imported separately, old full pr
 
 `paseo/Dockerfile` installs Pi1.5.2, npm12.2.2 and Paseo0.15.4 with a common
 transitive npm lock and `npm ci --ignore-scripts`, copies pinned Node26/uv0.13.8/
-Claude2.1.325/CommandCode0.8.4 artifacts, and applies configured apt updates. `COPY --link` reuses
+Claude2.1.325/CommandCode0.8.4/gh2.105.0 artifacts, and applies configured apt updates. `COPY --link` reuses
 the large payload layer across all three public runtime images. Original tool
 foundations remain intact; final runtime tags have cumulative tool content but
 are not a new literal FROM chain. There is no separate Paseo runtime image.

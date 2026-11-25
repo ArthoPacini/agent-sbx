@@ -21,6 +21,8 @@ CommandCode GOAT:
   sbx secret set-custom --host api.commandcode.ai --env COMMAND_CODE_API_KEY
 OpenRouter:
   sbx secret set openrouter
+GitHub read-only token:
+  sbx secret set github
 DeepSeek API:
   sbx secret set-custom --host api.deepseek.com --env DEEPSEEK_API_KEY
 OpenAI Codex legacy:

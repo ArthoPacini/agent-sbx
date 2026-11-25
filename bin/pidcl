@@ -12,9 +12,10 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 DC = runpy.run_path(str(ROOT / 'lib/pidc.py'))
 PASEO = runpy.run_path(str(ROOT / 'lib/pisb_paseo.py'))
+GITHUB = runpy.run_path(str(ROOT / 'lib/pisb_github.py'))
 
 
-def menu(screen, title, labels, index):
+def menu(screen, title, labels, index, message=''):
     while True:
         screen.erase(); height, width = screen.getmaxyx()
         if height < 12 or width < 60:
@@ -27,6 +28,7 @@ def menu(screen, title, labels, index):
                 active = start + offset - 4 == index
                 screen.addnstr(offset, 2, ('> ' if active else '  ') + label, width - 4,
                                curses.A_REVERSE if active else curses.A_NORMAL)
+            if message: screen.addnstr(height - 3, 2, message[:width - 4], width - 4)
             screen.addnstr(height - 2, 2, 'Up/Down: choose · Enter: select · Left: back · Esc/q: cancel', width - 4)
         screen.refresh(); key = screen.getch()
         if key in (27, ord('q')): return None
@@ -34,6 +36,36 @@ def menu(screen, title, labels, index):
         if key in (curses.KEY_UP, ord('k')): index = (index - 1) % len(labels)
         if key in (curses.KEY_DOWN, ord('j')): index = (index + 1) % len(labels)
         if key in (10, 13, curses.KEY_ENTER): return index
+
+
+def draw_github(screen, root, step, total):
+    message = ''
+    while True:
+        status = GITHUB['pidc_status'](root)
+        options = ['Continue — ' + GITHUB['summary'](status),
+                   'Configure/update read-only GitHub token…']
+        if status == 'configured': options.append('Remove saved GitHub token…')
+        answer = menu(screen, 'Step ' + str(step) + '/' + str(total) + ': GitHub access', options, 0, message)
+        if answer in (None, 'back'):
+            return answer
+        if answer == 0:
+            return 'next'
+        if answer == 1:
+            curses.def_prog_mode(); curses.endwin()
+            try:
+                print('Read-only GitHub token. Input is hidden; saving to app config with mode 0600.', flush=True)
+                GITHUB['pidc_configure'](root)
+                message = 'GitHub token saved (mode 0600).'
+            except (OSError, ValueError) as error:
+                message = 'GitHub token not saved: ' + str(error)
+            finally:
+                try: input('Press Enter to return to the picker.')
+                finally: curses.reset_prog_mode(); screen.refresh()
+            continue
+        if status == 'configured':
+            GITHUB['pidc_remove'](root)
+            message = 'Saved GitHub token removed.'
+            continue
 
 
 def choose(screen, root, dry=False):
@@ -46,6 +78,8 @@ def choose(screen, root, dry=False):
         if (selected.get('image') and selected.get('agent') == 'pi'
                 and 'paseo' in catalog[selected['image']]['interfaces']):
             flow.append('interface')
+        if selected.get('image') in ('base', 'full'):
+            flow.append('github')
         flow.append('instructions')
         total = len(flow); step_index = min(step_index, len(flow) - 1)
         name = flow[step_index]
@@ -70,6 +104,11 @@ def choose(screen, root, dry=False):
             if answer is None: return None
             if answer == 'back': step_index = 1; continue
             selected['interface'] = 'paseo' if answer == 1 else 'terminal'; step_index += 1
+        elif name == 'github':
+            answer = draw_github(screen, root, step_index + 1, total)
+            if answer is None: return None
+            if answer == 'back': step_index -= 1; continue
+            step_index += 1
         else:
             profiles = [('none', 'Container environment only')] + [(p['id'], p['title']) for p in DC['PROFILES']['listing'](root)]
             answer = menu(screen, 'Step ' + str(step_index + 1) + '/' + str(total) + ': Instructions', [row[1] for row in profiles], 0)
@@ -93,6 +132,7 @@ def main():
     parser.add_argument('--paseo-port', help='auto or host loopback port 1024..65535')
     parser.add_argument('--paseo-web-ui', choices=['on', 'off'])
     parser.add_argument('--paseo-project-trust', choices=['ignore', 'allow'])
+    parser.add_argument('--no-github', action='store_true', help='do not mount the saved read-only GitHub token')
     argv = sys.argv[1:]
     boundary = argv.index('--') if '--' in argv else len(argv)
     args = parser.parse_args(argv[:boundary]); native = argv[boundary + 1:]
@@ -114,7 +154,9 @@ def main():
                                          args.paseo_project_trust or 'ignore')
             else:
                 paseo = PASEO['configure'](PASEO['options']('auto', 'on', 'ignore'))
-        plan = DC['plan'](ROOT, args.workspace, config_home=args.config_home, native=native, paseo=paseo, **selected)
+        github_token_file = None if args.no_github else GITHUB['pidc_token_file'](ROOT)
+        plan = DC['plan'](ROOT, args.workspace, config_home=args.config_home, native=native, paseo=paseo,
+                          github_token_file=github_token_file, **selected)
         if args.plan or args.dry_run: print(json.dumps(plan, indent=2)); return 0
         if not DC['image_exists'](plan['image']):
             print('Building the selected Docker image (public downloads; no host software installation).', flush=True)
@@ -125,6 +167,7 @@ def main():
         if plan.get('interface') == 'paseo':
             command += ['--paseo-port', plan['paseo']['port'], '--paseo-web-ui', plan['paseo']['web_ui'],
                         '--paseo-project-trust', plan['paseo']['project_trust']]
+        if args.no_github: command.append('--no-github')
         if native: command += ['--', *native]
         os.execv(command[0], command)
     except KeyboardInterrupt: print('\nCancelled.'); return 130

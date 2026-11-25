@@ -17,11 +17,13 @@ RUN npm install -g --ignore-scripts npm@${NPM_VERSION} @earendil-works/pi-coding
     && npm cache clean --force
 COPY claude /usr/local/bin/claude
 COPY claude-LICENSE.md /usr/local/share/licenses/pidc-claude/LICENSE.md
-RUN chmod 755 /usr/local/bin/claude
+COPY gh /usr/local/bin/gh
+COPY gh-LICENSE /usr/local/share/licenses/pidc-gh/LICENSE
+RUN chmod 755 /usr/local/bin/claude /usr/local/bin/gh && gh --version
 COPY entrypoint.sh /usr/local/lib/pidc/entrypoint.sh
 COPY paseo-entry.py /opt/pidc/runtime/paseo-entry.py
 RUN chmod 755 /usr/local/lib/pidc/entrypoint.sh /opt/pidc/runtime/paseo-entry.py && mkdir -p /opt/pidc/runtime
-ENV HOME=/home/agent NPM_CONFIG_UPDATE_NOTIFIER=false
+ENV HOME=/home/agent NPM_CONFIG_UPDATE_NOTIFIER=false GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1
 WORKDIR /home/agent
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/lib/pidc/entrypoint.sh"]
 CMD ["pi"]
