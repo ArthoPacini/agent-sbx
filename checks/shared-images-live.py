@@ -49,7 +49,7 @@ def main():
         assert current['entrypoint'] == old['entrypoint'] and current['cmd'] == old['cmd']
         payloads.append(set(current['layers']) - set(old['layers']))
         tools = ['pi', 'claude', 'paseo', 'docker']
-        if tier in ('base', 'full'): tools += ['ast-grep', 'actionlint', 'cmake']
+        if tier in ('base', 'full'): tools += ['ast-grep', 'actionlint', 'cmake', 'rustc', 'cargo', 'protoc', 'diesel', 'wasm-pack']
         if tier == 'full': tools += ['pisb-browser', 'python-docs', 'typst', 'mutool', 'mmdc']
         name = 'pisb-shared-proof-' + uuid.uuid4().hex
         container = subprocess.check_output(['docker', 'create', '--rm', '-i', '--name', name,

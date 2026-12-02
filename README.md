@@ -37,9 +37,9 @@ Disposable Docker Sandboxes for coding agents. One project is shared with the gu
 
 | Tier | Command | Image | Use |
 | --- | --- | --- | --- |
-| RAW | `pisbr` | `agent-sbx-raw:agents-v3` | Agents, private Docker, baseline tools |
-| BASE | `pisb` | `agent-sbx-base:tools-v4` | Raw plus small coding utilities |
-| FULL | `pisbf` | `agent-sbx-full:browser-v5` | Base plus documents, OCR, media, browser |
+| RAW | `pisbr` | `agent-sbx-raw:agents-v4` | Agents, private Docker, baseline tools |
+| BASE | `pisb` | `agent-sbx-base:tools-v6` | Raw plus small coding utilities |
+| FULL | `pisbf` | `agent-sbx-full:browser-v7` | Base plus documents, OCR, media, browser |
 | LIGHT | `pisb --tools light` | `agent-sbx-light:alpine-v1` | Alpine; Pi terminal only, **no Docker/Paseo/Claude** |
 
 Both harnesses work on RAW/BASE/FULL (LIGHT is Pi-only):
@@ -192,6 +192,11 @@ The selection is saved in `resources.json` (source checkout) or
 `--cpus`/`--memory` overrides for `pisbl` launches. Direct `pisb`/`pisbr`/`pisbf`
 launches keep using `defaults.json`. `pisbl --plan --resources large` previews a
 noninteractive choice.
+
+A profile that asks for more CPUs than the host provides is reduced to the host
+maximum (shown as `host max` in the picker) instead of failing with sbx's
+`cpus N exceeds the number of available CPUs` error. RAM is passed unchanged.
+`pisb --cpus N` is clamped the same way; `--cpus 0` keeps sbx auto-sizing.
 
 ## Updated release
 

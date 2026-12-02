@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "note": "Append-only tag -> recipe digest ledger. Any change to a declared recipe file (see RECIPE_FILES in lib/pisb_images.py) requires a NEW tag in layers/tiers.json and a new entry here; never reuse a tag for different recipe content. checks/test_tiers.py enforces it.",
+  "tags": {
+    "docker.io/local/agent-sbx-base:tools-v5": "acff1459b971afc39e3a3ae5c4653c05733d48fff117fe799f6773c5acc0deb9",
+    "docker.io/local/agent-sbx-base:tools-v6": "d156938067bb09c5d2a461f9f2458111eb27b90adce89a6b98f608df66ec9ebe",
+    "docker.io/local/agent-sbx-full:browser-v6": "22bdec34f4f63e47b0c71110dd5c57621ee7567617093dc97f8a436101596c0a",
+    "docker.io/local/agent-sbx-full:browser-v7": "647cfab759ca0390ff7c774012a74bbf9cc95f5f6883b19749db91bd99a1c09c",
+    "docker.io/local/agent-sbx-light:alpine-v1": "4f0465837020c9332f13fc602801fafa08d06e616087ce592031c3f6e8d91627",
+    "docker.io/local/agent-sbx-raw:agents-v4": "38a8a445a9bea990b9f2ded212477013248f27f9d1f9625970440d028ac96052"
+  }
+}

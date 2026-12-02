@@ -170,6 +170,13 @@ class LauncherTests(unittest.TestCase):
             with self.subTest(args=args):
                 with self.assertRaises(ValueError): self.command(args)
 
+    def test_oversized_cpu_requests_use_the_host_maximum(self):
+        host = RUNNER['RESOURCES']['host_cpus']() or 1
+        with patch('builtins.print'):
+            command = self.command(['--cpus', str(host + 8), '--memory', '32g'])
+        self.assertEqual(self.value(command, '--cpus'), str(host))
+        self.assertEqual(self.value(command, '--memory'), '32g')
+
     def test_explicit_rm_is_idempotent(self):
         self.assertEqual(self.command(['--rm']).count('--rm'), 1)
 

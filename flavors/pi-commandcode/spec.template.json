@@ -1,63 +1,68 @@
 {
-  "schemaVersion": "2",
-  "kind": "sandbox",
-  "name": "pi-commandcode",
-  "displayName": "Pi base — configured providers",
-  "description": "Common Pi/tools/CommandCode runtime; provider selection and host-only credentials are independent",
-  "sandbox": {
-    "image": "docker.io/local/agent-sbx-base:tools-v4",
-    "entrypoint": ["bash", "-c", "export PI_CLIPBOARD_OSC52=1; node /home/agent/.local/share/pisb/codex-bootstrap.mjs; if [ -z \"${COMMAND_CODE_API_KEY:-}\" ]; then printf '%s\\n' 'pisb: CommandCode host credential is missing; its models stay unavailable. Run pisb auth on the host.' >&2; fi; if [ -z \"${DEEPSEEK_API_KEY:-}\" ]; then printf '%s\\n' 'pisb: DeepSeek host credential is missing; direct DeepSeek models stay unavailable. Run pisb auth on the host.' >&2; fi; exec pi \"$@\"", "pisb-base"]
-  },
-  "agentInstructions": {
-    "filename": "AGENTS.md"
-  },
-  "credentials": [
-    {
-      "service": "openrouter",
-      "description": "Keep the existing OpenRouter route available unchanged",
-      "required": false,
-      "apiKey": {
-        "name": "OPENROUTER_API_KEY",
-        "proxyManaged": true,
-        "inject": [
-          {
-            "domain": "openrouter.ai",
-            "header": "Authorization",
-            "format": "Bearer %s"
-          }
-        ]
-      }
-    }
-  ],
-  "permissions": {
-    "network": {
-      "allow": [
-        "api.commandcode.ai:443",
-        "api.deepseek.com:443",
-        "api.openai.com:443",
-        "chatgpt.com:443",
-        "openrouter.ai:443",
-        "pi.dev:443",
-        "registry.npmjs.org:443",
-        "github.com:443",
-        "codeload.github.com:443"
-      ]
-    }
-  },
-  "setup": {
-    "files": [
-      {
-        "path": "/home/agent/.pi/agent/settings.json",
-        "content": "{\"transport\":\"sse\",\"packages\":[\"/opt/pi-commandcode\"]}\n",
-        "mode": "0600"
-      }
-    ],
-    "install": [
-      {
-        "command": "if [ -n \"${HTTP_PROXY:-}\" ]; then npm config set proxy=\"$HTTP_PROXY\" https-proxy=\"${HTTPS_PROXY:-$HTTP_PROXY}\"; fi",
-        "user": "1000",
-        "description": "Preserve the official Pi kit's npm proxy setup"
-      }
+ "schemaVersion": "2",
+ "kind": "sandbox",
+ "name": "pi-commandcode",
+ "displayName": "Pi base \u2014 configured providers",
+ "description": "Common Pi/tools/CommandCode runtime; provider selection and host-only credentials are independent",
+ "sandbox": {
+  "image": "docker.io/local/agent-sbx-base:tools-v6",
+  "entrypoint": [
+   "bash",
+   "-c",
+   "export PI_CLIPBOARD_OSC52=1; PATH=\"$HOME/.local/share/pisb/pi-latest/bin:$PATH\"; export PATH; sh /home/agent/.local/share/pisb/pi-self-update.sh || true; node /home/agent/.local/share/pisb/codex-bootstrap.mjs; if [ -z \"${COMMAND_CODE_API_KEY:-}\" ]; then printf '%s\\n' 'pisb: CommandCode host credential is missing; its models stay unavailable. Run pisb auth on the host.' >&2; fi; if [ -z \"${DEEPSEEK_API_KEY:-}\" ]; then printf '%s\\n' 'pisb: DeepSeek host credential is missing; direct DeepSeek models stay unavailable. Run pisb auth on the host.' >&2; fi; exec pi \"$@\"",
+   "pisb-base"
+  ]
+ },
+ "agentInstructions": {
+  "filename": "AGENTS.md"
+ },
+ "credentials": [
+  {
+   "service": "openrouter",
+   "description": "Keep the existing OpenRouter route available unchanged",
+   "required": false,
+   "apiKey": {
+    "name": "OPENROUTER_API_KEY",
+    "proxyManaged": true,
+    "inject": [
+     {
+      "domain": "openrouter.ai",
+      "header": "Authorization",
+      "format": "Bearer %s"
+     }
     ]
+   }
   }
+ ],
+ "permissions": {
+  "network": {
+   "allow": [
+    "api.commandcode.ai:443",
+    "api.deepseek.com:443",
+    "api.openai.com:443",
+    "chatgpt.com:443",
+    "openrouter.ai:443",
+    "pi.dev:443",
+    "registry.npmjs.org:443",
+    "github.com:443",
+    "codeload.github.com:443"
+   ]
+  }
+ },
+ "setup": {
+  "files": [
+   {
+    "path": "/home/agent/.pi/agent/settings.json",
+    "content": "{\"transport\":\"sse\",\"packages\":[\"/opt/pi-commandcode\"]}\n",
+    "mode": "0600"
+   }
+  ],
+  "install": [
+   {
+    "command": "if [ -n \"${HTTP_PROXY:-}\" ]; then npm config set proxy=\"$HTTP_PROXY\" https-proxy=\"${HTTPS_PROXY:-$HTTP_PROXY}\"; fi",
+    "user": "1000",
+    "description": "Preserve the official Pi kit's npm proxy setup"
+   }
+  ]
+ }
 }

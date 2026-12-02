@@ -2,28 +2,47 @@
 
 | Tier | Command | Image | Logical uncompressed size |
 | --- | --- | --- | --- |
-| RAW | pisbr (also --tools raw) | local/agent-sbx-raw:agents-v3 | 5.89 GB |
-| BASE | pisb (default) | local/agent-sbx-base:tools-v4 | 6.38 GB |
-| FULL | pisbf (also --tools full/docs/ocr) | local/agent-sbx-full:browser-v5 | 10.89 GB |
+| RAW | pisbr (also --tools raw) | local/agent-sbx-raw:agents-v4 | rebuilt with `gh`; 5.89 GB before it |
+| BASE | pisb (default) | local/agent-sbx-base:tools-v6 | rebuilt with `gh` and Rust toolchains; 6.38 GB before either |
+| FULL | pisbf (also --tools full/docs/ocr) | local/agent-sbx-full:browser-v7 | rebuilt with `gh` and Rust toolchains; 10.89 GB before either |
 | LIGHT | pisb --tools light | local/agent-sbx-light:alpine-v1 | Alpine/Pi terminal only |
 
 User approved additive pisbr/raw and pisbf/full Stow functions; installed and tested from a fresh shell and real agent requests. Existing pisb/base and compatibility functions unchanged. Source ONLY ~/.config/zsh/55-pisb.zsh or open a new terminal. Repo executables bin/pisbr/bin/pisbf available too.
 
 Both Pi and native Claude work on RAW/BASE/FULL; LIGHT is Pi terminal only, with no private Docker, Claude or Paseo. All three Pi providers remain available in /model. --agent claude, --provider, resource defaults, private Docker/credentials and UUID/--rm are independent of tool tier. Existing code/images/host stores/aliases were not removed.
 
+## Tags are cache keys
+
+Docker and sbx reuse whatever an existing tag points at, so a recipe edit without
+a new tag silently keeps the old image (for example, an image built before the
+bundled GitHub CLI was added). Therefore:
+
+1. `layers/tiers.json` holds the current tag per tier.
+2. `lib/pisb_images.py` lists each tier's recipe files and digests them.
+3. `layers/recipe-lock.json` is the append-only tag -> digest ledger.
+
+When a recipe file changes, bump the tag and register its digest. `checks/test_tiers.py`
+fails on a mismatched or unregistered tag, and `pisb-build`/`pisb-update-image`
+refuse to build or apt-refresh a tag whose registered content changed. Print the
+value with:
+
+```sh
+python3 -c "import runpy;from pathlib import Path;R=Path('.').resolve();print(runpy.run_path(str(R/'lib/pisb_images.py'))['recipe_sha256'](R,'base'))"
+```
+
 ## RAW
 
-Current agents-v3 uses a newly pinned official Pi foundation plus the common release layer: Pi1.5.2, CC0.8.4, Claude2.1.325, Paseo0.15.4, Node26, npm12.2.2 and uv0.13.8. Old image tags and foundation IDs are preserved. Raw is NOT a minimal Linux image: upstream Go/JDK/compiler/tools remain; removing them in a child layer cannot shrink parent bytes. A truly minimal parent rebuild is a separate task.
+Current agents-v4 uses a newly pinned official Pi foundation plus the common release layer: Pi1.5.2, CC0.8.4, Claude2.1.325, Paseo0.15.4, GitHub CLI2.105.0, Node26, npm12.2.2 and uv0.13.8. Old image tags and foundation IDs are preserved. Raw is NOT a minimal Linux image: upstream Go/JDK/compiler/tools remain; removing them in a child layer cannot shrink parent bytes. A truly minimal parent rebuild is a separate task.
 
 ## BASE
 
-Cumulative RAW content plus BASE tools; tools-v4 packages the refreshed utilities-v3 foundation and common runtime release. Adds file/zip/zstd, pkg-config/CMake/Ninja/Python headers, iproute2/nc, git-lfs, shellcheck/shfmt/Miller, gawk/envsubst/moreutils/tmux/time/universal-ctags, bat, delta, just, ast-grep, actionlint and hadolint. Public yq/Ruff/ast-grep/actionlint/hadolint binaries are pinned by hash. Ruff was unavailable in apt, so a verified official ARM64 wheel supplied the standalone executable.
+Cumulative RAW content plus BASE tools; tools-v6 packages the refreshed utilities-v4 foundation and common runtime release. Adds file/zip/zstd, pkg-config/CMake/Ninja/Python headers, iproute2/nc, git-lfs, shellcheck/shfmt/Miller, gawk/envsubst/moreutils/tmux/time/universal-ctags, bat, delta, just, ast-grep, actionlint and hadolint. It also adds the Rust toolchain (stable 1.99.1 and nightly-2026-11-01, with clippy/rustfmt), wasm-pack, the Diesel CLI with PostgreSQL support, protoc/libprotobuf-dev, libpq-dev and libssl-dev for native and PostgreSQL-backed Rust builds. Public yq/Ruff/ast-grep/actionlint/hadolint/rustup/wasm-pack binaries are pinned by hash; rustup verifies its own dist artifacts. Ruff was unavailable in apt, so a verified official ARM64 wheel supplied the standalone executable.
 
 Safe noninteractive tool defaults only; no forced CI/TERM/NO_COLOR/editor identity or PIP_BREAK_SYSTEM_PACKAGES. Native agent TUIs stay interactive. apt package manifests in .run/images/base-packages-v1.tsv, binary locks in tools-lock.json. apt repository isn't snapshot-pinned; record versions without claiming fully reproducible future apt resolution.
 
 ## FULL
 
-Cumulative BASE content plus refreshed documents-v3 and browser-core-v4 foundations; current runtime browser-v5 includes the common release and updated Python/browser locks. Curated full document/data/OCR/media/browser stack, NOT every cloud SDK/language toolchain or huge ML download.
+Cumulative BASE content plus refreshed documents-v4 and browser-core-v5 foundations; current runtime browser-v7 includes the common release and updated Python/browser locks. Curated full document/data/OCR/media/browser stack, NOT every cloud SDK/language toolchain or huge ML download.
 
 - Pandoc, Poppler, qpdf, XML/metadata/HTML tools and fonts.
 - Hash-locked, binary-only ARM64/Python3.14-compatible image-owned venv: python-docx/openpyxl/python-pptx/pypdf/pdfplumber/Pillow, lxml/defusedxml/BeautifulSoup, ReportLab/WeasyPrint, DuckDB/pandas/matplotlib, csvkit/sqlite-utils, selected MarkItDown document extras. No cloud/LLM/audio extras. Magika/ONNX file-type dependencies bundled by MarkItDown, not speech/generative models.

@@ -48,6 +48,17 @@ def main():
 ast-grep --version >/dev/null; sg --version >/dev/null; bat --version >/dev/null
 delta --version >/dev/null; just --version >/dev/null; actionlint --version >/dev/null
 hadolint --version >/dev/null; ruff --version >/dev/null
+rustc --version >/dev/null; cargo --version >/dev/null; rustfmt --version >/dev/null
+cargo +nightly-2026-11-01 --version >/dev/null; cargo clippy --version >/dev/null
+protoc --version >/dev/null; test -f /usr/include/google/protobuf/empty.proto
+pg_config --version >/dev/null; diesel --version >/dev/null; wasm-pack --version >/dev/null
+mkdir -p /tmp/pisb-rust/src
+printf '[package]\nname = "pisb-rust"\nversion = "0.0.0"\nedition = "2021"\n' > /tmp/pisb-rust/Cargo.toml
+printf 'fn main() { println!("ok"); }\n' > /tmp/pisb-rust/src/main.rs
+(cd /tmp/pisb-rust && cargo build --offline --quiet)
+printf 'syntax = "proto3"; import "google/protobuf/empty.proto"; message X { google.protobuf.Empty e = 1; }\n' > /tmp/pisb-empty.proto
+protoc -I/usr/include -o /tmp/pisb-empty.pb /tmp/pisb-empty.proto
+test -s /tmp/pisb-empty.pb
 printf PISB_TOOLS_V2_OK
 '''
     full='''set -e

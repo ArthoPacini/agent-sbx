@@ -61,7 +61,7 @@ class CommandCodeTests(unittest.TestCase):
             self.assertIn('EXEC_PI',result.stdout)
             self.assertEqual('missing' in result.stderr, not value)
         self.assertNotIn('--api-key',entrypoint[2])
-        self.assertEqual(spec['sandbox']['image'], 'docker.io/local/agent-sbx-base:tools-v4')
+        self.assertEqual(spec['sandbox']['image'], 'docker.io/local/agent-sbx-base:tools-v6')
         self.assertNotIn('resources', spec['sandbox'])
         self.assertNotIn('environment', spec)
         self.assertNotIn('volumes', spec)
@@ -75,9 +75,11 @@ class CommandCodeTests(unittest.TestCase):
                 self.assertEqual(declared['packages'], ['/opt/pi-commandcode'])
         executable_files=[f for f in files if '/pisb/reference/' not in f['path']]
         self.assertEqual({f['path'] for f in executable_files},{'/home/agent/.pi/agent/settings.json',
-            '/home/agent/.local/share/pisb/codex-bootstrap.mjs'})
+            '/home/agent/.local/share/pisb/codex-bootstrap.mjs',
+            '/home/agent/.local/share/pisb/pi-self-update.sh'})
         self.assertFalse(any('/pisb/reference/' in f['path'] for f in files))
-        self.assertTrue(all(f['mode']=='0600' for f in files))
+        self.assertTrue(all(f['mode']=='0600' for f in files if not f['path'].endswith('pi-self-update.sh')))
+        self.assertEqual(next(f['mode'] for f in files if f['path'].endswith('pi-self-update.sh')), '0755')
         self.assertFalse(any(f['path'].endswith('/auth.json') for f in files))
         self.assertEqual([c['service'] for c in spec['credentials']], ['openrouter'])
         self.assertFalse(spec['credentials'][0]['required'])

@@ -8,10 +8,13 @@ PATHS=runpy.run_path(str(ROOT/'lib/pisb_paths.py'))
 
 HEALTH='''import json,subprocess,platform
 from pathlib import Path
-versions={}
+versions={};missing=[]
 for name,args in [('pi',['pi','--version']),('claude',['/usr/local/bin/claude','--version']),('node',['node','--version']),('python',['python3','--version']),('compose',['docker','compose','version','--short']),('paseo',['paseo','--version']),('gh',['gh','--version'])]:
- r=subprocess.run(args,capture_output=True,text=True,timeout=20);assert r.returncode==0
+ try:r=subprocess.run(args,capture_output=True,text=True,timeout=20)
+ except OSError:missing.append(name);continue
+ if r.returncode:missing.append(name);continue
  versions[name]=(r.stdout+r.stderr).strip()
+assert not missing,'version check failed: '+','.join(missing)
 versions['commandcode']=json.loads(Path('/opt/pi-commandcode/package.json').read_text())['version']
 print(json.dumps({'health':'PASS','versions':versions,'kernel':platform.release()}))
 '''
@@ -46,7 +49,10 @@ def run(command,log,**options):
 def docker_health(image):
     result=subprocess.run(['docker','run','--rm','--pull','never','-i','--network','none','--entrypoint','python3',image,'-'],
                           input=HEALTH,text=True,capture_output=True,timeout=90)
-    if result.returncode:raise RuntimeError('Credential-free version check failed')
+    if result.returncode:
+        # Name the failing version probe instead of a bare "failed" message.
+        detail=(result.stderr.strip().splitlines() or ['exit '+str(result.returncode)])[-1]
+        raise RuntimeError('Credential-free version check failed on '+image+' ('+detail+')')
     data=json.loads(result.stdout)
     if data.get('health')!='PASS':raise RuntimeError('Invalid image health result')
     return data
@@ -116,6 +122,7 @@ print(json.dumps({'browserHealth':'PASS','strictTls':True}))
 
 
 def refresh(root,tier):
+    IMAGES['verify_pinned_tags'](root,[tier])
     plan=update_plan(root,tier);identifier=uuid.uuid4().hex
     folder=PATHS['paths'](root).updates/identifier;folder.mkdir(parents=True)
     (folder/'plan.json').write_text(json.dumps(plan,indent=2)+'\n')

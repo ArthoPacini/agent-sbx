@@ -90,12 +90,17 @@ secret access, or global policy change is performed by recovery.
 
 | Tier | Tag | Logical size |
 | --- | --- | --- |
-| RAW | `docker.io/local/agent-sbx-raw:agents-v3` | 5.89 GB |
-| BASE | `docker.io/local/agent-sbx-base:tools-v4` | 6.38 GB |
-| FULL | `docker.io/local/agent-sbx-full:browser-v5` | 10.89 GB |
+| RAW | `docker.io/local/agent-sbx-raw:agents-v4` | last measured 5.89 GB (pre-`gh`) |
+| BASE | `docker.io/local/agent-sbx-base:tools-v6` | last measured 6.38 GB (before `gh` and Rust toolchains) |
+| FULL | `docker.io/local/agent-sbx-full:browser-v7` | last measured 10.89 GB (before `gh` and Rust toolchains) |
 | LIGHT | `docker.io/local/agent-sbx-light:alpine-v1` | Alpine/Pi terminal only |
 
 The three runtime images share a linked Paseo dependency layer. Older foundation
 images and historical tags are preserved, not overwritten or pruned. Logical
 image sizes should not be summed as if every layer were physically duplicated.
 See [PASEO.md](PASEO.md) for the npm lock and known dependency advisories.
+
+Tags are cache keys in both Docker and sbx, so any recipe change ships a new tag
+(`layers/recipe-lock.json` records the digest each tag was built from). The
+README examples and the sizes above refer to rebuilt images; re-measure after
+`pisb-build` adds the bundled GitHub CLI.

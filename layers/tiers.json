@@ -1,19 +1,19 @@
 {
   "raw": {
-    "image": "docker.io/local/agent-sbx-raw:agents-v3",
+    "image": "docker.io/local/agent-sbx-raw:agents-v4",
     "instructions": [
       "tools-raw.md"
     ]
   },
   "base": {
-    "image": "docker.io/local/agent-sbx-base:tools-v4",
+    "image": "docker.io/local/agent-sbx-base:tools-v6",
     "instructions": [
       "tools-raw.md",
       "tools-base.md"
     ]
   },
   "full": {
-    "image": "docker.io/local/agent-sbx-full:browser-v5",
+    "image": "docker.io/local/agent-sbx-full:browser-v7",
     "instructions": [
       "tools-raw.md",
       "tools-base.md",

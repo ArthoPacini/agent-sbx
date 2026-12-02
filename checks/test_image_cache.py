@@ -178,7 +178,7 @@ class ImageCacheTests(unittest.TestCase):
              contextlib.redirect_stdout(io.StringIO()):
             result = BUILD['build']('full', build_only=True)
             self.assertEqual(result['selected'], [IMAGES['resolve'](root, 'full')['image']])
-            self.assertTrue(result['selected'][0].endswith(':browser-v5'))
+            self.assertTrue(result['selected'][0].endswith(':browser-v7'))
 
     def test_full_can_reuse_its_existing_foundation_without_rebuilding_intermediates(self):
         temporary, root, _ = self.fixture()

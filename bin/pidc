@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DC = runpy.run_path(str(ROOT / 'lib/pidc.py'))
 PASEO = runpy.run_path(str(ROOT / 'lib/pisb_paseo.py'))
 GITHUB = runpy.run_path(str(ROOT / 'lib/pisb_github.py'))
+ADDONS = runpy.run_path(str(ROOT / 'lib/pisb_addons.py'))
 
 
 def parse(arguments):
@@ -36,6 +37,7 @@ def parse(arguments):
     parser.add_argument('--paseo-web-ui', choices=['on', 'off'])
     parser.add_argument('--paseo-project-trust', choices=['ignore', 'allow'])
     parser.add_argument('--no-github', action='store_true', help='do not mount the saved read-only GitHub token')
+    parser.add_argument('--no-addons', action='store_true', help='do not merge saved Pi add-ons into the shared profile')
     parser.add_argument('--cpus', type=int)
     parser.add_argument('--memory')
     parser.add_argument('--no-tty', action='store_true', help='headless native --print/--version use')
@@ -72,6 +74,11 @@ def main(arguments=None):
         if not DC['image_exists'](plan['image']):
             raise ValueError('Docker image is missing. Build it explicitly: python3 ' + str(ROOT / 'bin/pidc-build') + ' --image ' + args.image)
         DC['prepare_configuration'](Path(plan['configHome']), args.agent)
+        if args.agent == 'pi' and not args.no_addons:
+            added = DC['merge_pi_addons'](Path(plan['configHome']), ADDONS['enabled'](ROOT))
+            if added:
+                print('pidc: Pi add-ons added to the shared profile: ' + ', '.join(added) +
+                      ' (use --no-addons to skip).', file=sys.stderr, flush=True)
         print('pidc: ordinary Docker / ' + args.image.upper() + ' / ' + args.agent +
               ' / ' + args.interface + '; selected host profile shared RW; no sbx proxy or Docker access.',
               file=sys.stderr, flush=True)

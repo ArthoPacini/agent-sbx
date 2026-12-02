@@ -13,6 +13,11 @@
 - `cmake` — build system.
 - `ninja` — fast build tool.
 - `python3-dev` — Python and native-extension headers.
+- `rustup`, `rustc`, `cargo` — Rust 1.99.1 by default, plus nightly-2026-11-01; `clippy` and `rustfmt` are installed.
+- `wasm-pack` — WebAssembly packaging for Rust.
+- `diesel` — Diesel ORM CLI with PostgreSQL support.
+- `protoc` — Protocol Buffers compiler and well-known `.proto` includes.
+- `pg_config`, `libpq-dev` — PostgreSQL client headers and build flags.
 - `ip` — network interfaces and routes.
 - `ss` — network sockets.
 - `nc` — TCP/UDP connections.

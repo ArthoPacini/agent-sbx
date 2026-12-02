@@ -35,6 +35,7 @@ def launch_command(root,workspace,tier,agent,version='pinned',native_args=(),ses
     if cpus is not None or memory is not None:
         if cpus is None or memory is None:raise ValueError('Pass both cpus and memory for a resource override')
         cpus,memory=RUNNER['validate_resources'](cpus,memory)
+        cpus=RESOURCES['limit_cpus'](cpus)
         command.extend(['--cpus',str(cpus),'--memory',memory])
     if interface not in {'terminal','paseo'}:raise ValueError('Unknown interface')
     if interface=='paseo':
@@ -300,6 +301,9 @@ def main():
                 result=subprocess.run([sys.executable,str(ROOT/'bin/pisb-sessions'),'list',str(workspace),'--agent',selected['agent']])
                 return result.returncode
         resource=RESOURCES['by_id'](selected.get('resources') or RESOURCES['load'](ROOT)['id'])
+        if RESOURCES['reduced'](resource):
+            print('pisb: this host provides '+str(RESOURCES['limit_cpus'](resource['cpus']))+' CPUs; using the host maximum for the '
+                  +resource['title']+' profile instead of '+str(resource['cpus'])+'.',file=sys.stderr)
         paseo=None
         if any(value is not None for value in (args.paseo_port,args.paseo_web_ui,args.paseo_project_trust)):
             paseo=PASEO['options'](args.paseo_port or 'auto',args.paseo_web_ui or 'on',args.paseo_project_trust or 'ignore')

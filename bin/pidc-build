@@ -59,6 +59,7 @@ def build(root, image, dry=False, force=False):
         RELEASE['stage_gh'](root, folder)
     shutil.copyfile(Path(root) / 'containers' / image / 'Dockerfile', folder / 'Dockerfile')
     shutil.copyfile(Path(root) / 'containers/entrypoint.sh', folder / 'entrypoint.sh')
+    shutil.copyfile(Path(root) / 'guest/pi-self-update.sh', folder / 'pi-self-update.sh')
     if image == 'base':
         shutil.copyfile(Path(root) / 'guest/paseo-entry.py', folder / 'paseo-entry.py')
     print('Building ' + image.upper() + '; public log: ' + str(folder / 'build.log'), flush=True)

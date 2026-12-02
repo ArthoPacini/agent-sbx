@@ -9,7 +9,8 @@ RUN apk upgrade --no-cache && apk add --no-cache bash ca-certificates curl git j
 RUN npm install -g --ignore-scripts npm@${NPM_VERSION} @earendil-works/pi-coding-agent@${PI_VERSION} \
     && npm cache clean --force
 COPY entrypoint.sh /usr/local/lib/pidc/entrypoint.sh
-RUN chmod 755 /usr/local/lib/pidc/entrypoint.sh && mkdir -p /opt/pidc/runtime
+COPY pi-self-update.sh /usr/local/lib/pidc/pi-self-update.sh
+RUN chmod 755 /usr/local/lib/pidc/entrypoint.sh /usr/local/lib/pidc/pi-self-update.sh && mkdir -p /opt/pidc/runtime
 ENV HOME=/home/agent NPM_CONFIG_UPDATE_NOTIFIER=false
 WORKDIR /home/agent
 ENTRYPOINT ["/sbin/tini", "--", "/usr/local/lib/pidc/entrypoint.sh"]

@@ -94,7 +94,7 @@ def drive(mode):
             profile={row['id']:row for row in RESOURCES['PROFILES']}[selected['resources']]
             if 'command' in matches[-1]:
                 command=matches[-1]['command']
-                assert command[command.index('--cpus')+1]==str(profile['cpus'])
+                assert command[command.index('--cpus')+1]==str(RESOURCES['limit_cpus'](profile['cpus']))
                 assert command[command.index('--memory')+1]==profile['memory']
             assert matches[-1]['sandboxStarted'] is False
         elif mode=='recovery-decline':assert 'Cancelled; no import/build/launch.' in text

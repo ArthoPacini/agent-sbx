@@ -5,7 +5,7 @@
   "displayName": "Native Claude Code — subscription",
   "description": "Same shared base as Pi; host-proxied subscription token only",
   "sandbox": {
-    "image": "docker.io/local/agent-sbx-base:tools-v4",
+    "image": "docker.io/local/agent-sbx-base:tools-v6",
     "entrypoint": ["node", "/home/agent/.local/share/pisb/claude-entry.mjs"]
   },
   "agentInstructions": {"filename": "CLAUDE.md"},

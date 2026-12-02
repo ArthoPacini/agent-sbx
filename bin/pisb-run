@@ -17,6 +17,7 @@ PASEO = runpy.run_path(str(ROOT / 'lib/pisb_paseo.py'))
 CACHE = runpy.run_path(str(ROOT / 'lib/pisb_image_cache.py'))
 ADDONS = runpy.run_path(str(ROOT / 'lib/pisb_addons.py'))
 CLIPBOARD = runpy.run_path(str(ROOT / 'lib/pisb_clipboard.py'))
+RESOURCES = runpy.run_path(str(ROOT / 'lib/pisb_resources.py'))
 THINKING_LEVELS = {"off", "minimal", "low", "medium", "high", "xhigh", "max"}
 PROVIDER_FIELDS = {"commandcode": "commandcode_model", "openrouter": "model",
                    "deepseek": "deepseek_model", "chatgpt": "chatgpt_model"}
@@ -349,6 +350,12 @@ def sandbox_options(arguments: list[str], defaults: dict) -> tuple[list[str], in
         else: result.append(argument)
         index += 1
     cpus, memory = validate_resources(cpus, memory)
+    # sbx fails after the image is ready when a guest asks for more CPUs than the
+    # host has, so clamp to the host maximum instead of erroring.
+    requested, cpus = cpus, RESOURCES['limit_cpus'](cpus)
+    if cpus != requested:
+        print(f"pisb: this host provides {cpus} CPUs; using {cpus} instead of the requested {requested}.",
+              file=sys.stderr, flush=True)
     return result, cpus, memory
 
 

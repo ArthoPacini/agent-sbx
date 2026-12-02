@@ -52,6 +52,29 @@ class ResourceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             LAUNCHER['launch_command'](ROOT, workspace, 'base', 'pi', cpus=4)
 
+    def test_profiles_above_host_cpus_are_reduced_not_rejected(self):
+        scope = RESOURCES['limit_cpus'].__globals__
+        original = scope['host_cpus']
+        try:
+            scope['host_cpus'] = lambda: 6
+            large = RESOURCES['by_id']('large')
+            self.assertTrue(RESOURCES['reduced'](large))
+            self.assertEqual(RESOURCES['limit_cpus'](large['cpus']), 6)
+            self.assertEqual(RESOURCES['args'](large), ['--cpus', '6', '--memory', '32g'])
+            self.assertIn('6 CPUs / 32 GB', RESOURCES['summary'](large))
+            self.assertIn('host max', RESOURCES['label'](large))
+            self.assertFalse(RESOURCES['reduced'](RESOURCES['by_id']('compact')))
+            self.assertEqual(RESOURCES['limit_cpus'](0), 0)
+            self.assertEqual(RESOURCES['limit_cpus'](4), 4)
+        finally:
+            scope['host_cpus'] = original
+
+    def test_launcher_requests_never_exceed_host_cpus(self):
+        workspace = ROOT / 'checks/base-audit-project'
+        host = RESOURCES['host_cpus']() or 1
+        command = LAUNCHER['launch_command'](ROOT, workspace, 'base', 'pi', cpus=host + 8, memory='32g')
+        self.assertEqual(command[command.index('--cpus')+1], str(host))
+
 
 if __name__ == '__main__':
     unittest.main()

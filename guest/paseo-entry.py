@@ -66,8 +66,20 @@ def environment(home, web_ui=True, original=None):
     return env
 
 
+def refresh_pi():
+    """Best-effort Pi refresh before the daemon starts; sbx kits only."""
+    script = Path('/home/agent/.local/share/pisb/pi-self-update.sh')
+    if script.is_file():
+        subprocess.run(['sh', str(script)])
+        prefix = str(Path.home() / '.local/share/pisb/pi-latest/bin')
+        if Path(prefix).is_dir():
+            os.environ['PATH'] = prefix + os.pathsep + os.environ.get('PATH', '')
+
+
 def main():
     if sys.platform != 'linux': raise ValueError('Paseo entrypoint is guest-only')
+    if os.environ.get('PISB_PASEO_BOOTSTRAP', '1') != '0':
+        refresh_pi()  # plain pidc Paseo reuses the entrypoint's own refresh
     if not sys.stdin.isatty(): raise ValueError('A terminal is required for private password setup')
     web_ui = os.environ.get('PISB_PASEO_WEB_UI', 'on') == 'on'
     trust = os.environ.get('PISB_PASEO_TRUST', 'ignore')

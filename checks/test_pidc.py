@@ -217,7 +217,7 @@ class PidcTests(unittest.TestCase):
     def test_picker_can_go_back_and_select_light_without_docker_calls(self):
         picker = runpy.run_path(str(ROOT / 'bin/pidcl'))
         screen = Mock()
-        with patch.dict(picker['choose'].__globals__, {'menu': Mock(side_effect=[0, 'back', 1, 0, 0])}), \
+        with patch.dict(picker['choose'].__globals__, {'menu': Mock(side_effect=[0, 'back', 1, 0, 0, 0])}), \
              patch('curses.curs_set'), patch('subprocess.run', side_effect=AssertionError('Dry picker never queries Docker')):
             selected = picker['choose'](screen, ROOT, True)
         self.assertEqual(selected, {'image': 'light', 'agent': 'pi', 'profile': 'none', 'interface': 'terminal'})
@@ -225,7 +225,7 @@ class PidcTests(unittest.TestCase):
     def test_picker_offers_paseo_only_for_pi_base_or_full(self):
         picker = runpy.run_path(str(ROOT / 'bin/pidcl'))
         screen = Mock()
-        with patch.dict(picker['choose'].__globals__, {'menu': Mock(side_effect=[0, 0, 1, 0, 0])}):
+        with patch.dict(picker['choose'].__globals__, {'menu': Mock(side_effect=[0, 0, 0, 1, 0, 0])}):
             selected = picker['choose'](screen, ROOT, True)
         self.assertEqual(selected, {'image': 'base', 'agent': 'pi', 'interface': 'paseo', 'profile': 'none'})
         with patch.dict(picker['choose'].__globals__, {'menu': Mock(side_effect=[0, 1, 0, 0])}):
@@ -287,3 +287,42 @@ class PidcTests(unittest.TestCase):
 
 
 if __name__ == '__main__': unittest.main()
+
+
+class PiAddonMergeTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix='pidc addon merge ')
+        self.home = Path(self.temporary.name) / 'profile'; self.home.mkdir(parents=True)
+
+    def tearDown(self): self.temporary.cleanup()
+
+    def settings(self):
+        path = self.home / '.pi/agent/settings.json'
+        return path, (json.loads(path.read_text()) if path.exists() else None)
+
+    def test_missing_settings_file_is_created_with_added_packages(self):
+        added = DC['merge_pi_addons'](self.home, ['npm:foo', 'git:host/repo'])
+        self.assertEqual(added, ['npm:foo', 'git:host/repo'])
+        path, data = self.settings()
+        self.assertEqual(data['packages'], ['npm:foo', 'git:host/repo'])
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+    def test_existing_packages_are_preserved_and_merge_is_idempotent(self):
+        path = self.home / '.pi/agent/settings.json'; path.parent.mkdir(parents=self.home != path.parent)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({'packages': ['npm:existing', {'source': 'npm:structured'}]}))
+        path.chmod(0o600)
+        self.assertEqual(DC['merge_pi_addons'](self.home, ['npm:existing', 'npm:new']), ['npm:new'])
+        self.assertEqual(DC['merge_pi_addons'](self.home, ['npm:new']), [])
+        _, data = self.settings()
+        self.assertEqual(data['packages'], ['npm:existing', {'source': 'npm:structured'}, 'npm:new'])
+
+    def test_broken_settings_are_refused(self):
+        path = self.home / '.pi/agent/settings.json'; path.parent.mkdir(parents=True)
+        path.write_text('{not json')
+        with self.assertRaisesRegex(ValueError, 'readable JSON'):
+            DC['merge_pi_addons'](self.home, ['npm:foo'])
+
+    def test_empty_addons_change_nothing(self):
+        self.assertEqual(DC['merge_pi_addons'](self.home, ()), [])
+        self.assertFalse((self.home / '.pi/agent/settings.json').exists())

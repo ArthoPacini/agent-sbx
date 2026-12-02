@@ -26,11 +26,13 @@ IMAGES=runpy.run_path(str(ROOT/'lib/pisb_images.py'))
 CACHE=runpy.run_path(str(ROOT/'lib/pisb_image_cache.py'))
 RELEASE=runpy.run_path(str(ROOT/'lib/pisb_release.py'))
 TARGETS=('raw','base','full')
-# Preserve the original tool foundations; current runtime tags bundle Paseo on top.
+# Preserve the tool foundations used by the current runtime tags; the runtime
+# layer adds Paseo/app pins on top. Foundation tags are cache keys too: bump one
+# when its recipe (or a parent foundation) changes.
 FOUNDATIONS={'raw':'docker.io/local/agent-sbx-raw:foundation-v2',
-             'base':'docker.io/local/agent-sbx-base:utilities-v3',
-             'full':'docker.io/local/agent-sbx-full:documents-v3',
-             'browser':'docker.io/local/agent-sbx-full:browser-core-v4'}
+             'base':'docker.io/local/agent-sbx-base:utilities-v4',
+             'full':'docker.io/local/agent-sbx-full:documents-v4',
+             'browser':'docker.io/local/agent-sbx-full:browser-core-v5'}
 
 
 def paths():
@@ -64,8 +66,9 @@ def fetch(url,expected,dry=False):
 
 def stage_base(folder,dry=False):
     lock=json.loads((ROOT/'layers/tools-lock.json').read_text());new=json.loads((ROOT/'layers/tools-lock-v2.json').read_text())
+    rust=json.loads((ROOT/'layers/rust-lock.json').read_text())
     if dry:
-        print('stage yq, ruff, ast-grep, sg, actionlint, hadolint',flush=True);return
+        print('stage yq, ruff, ast-grep, sg, actionlint, hadolint, rustup-init, wasm-pack',flush=True);return
     folder.mkdir(parents=True,exist_ok=True)
     (folder/'yq').write_bytes(fetch(lock['yq']['url'],'sha256:'+lock['yq']['sha256']))
     wheel=fetch(lock['ruff']['wheel'],'sha256:'+lock['ruff']['wheelSha256'])
@@ -80,7 +83,11 @@ def stage_base(folder,dry=False):
         member=next(m for m in archive.getmembers() if m.name.endswith('actionlint'))
         (folder/'actionlint').write_bytes(archive.extractfile(member).read())
     (folder/'hadolint').write_bytes(fetch(new['hadolint']['url'],'sha256:'+new['hadolint']['sha256']))
-    for name in ('yq','ruff','ast-grep','sg','actionlint','hadolint'):(folder/name).chmod(0o755)
+    (folder/'rustup-init').write_bytes(fetch(rust['rustup']['url'],'sha256:'+rust['rustup']['sha256']))
+    with tarfile.open(fileobj=io.BytesIO(fetch(rust['wasm-pack']['url'],'sha256:'+rust['wasm-pack']['sha256'])),mode='r:gz') as archive:
+        member=next(m for m in archive.getmembers() if m.name.endswith('/wasm-pack') or m.name=='wasm-pack')
+        (folder/'wasm-pack').write_bytes(archive.extractfile(member).read())
+    for name in ('yq','ruff','ast-grep','sg','actionlint','hadolint','rustup-init','wasm-pack'):(folder/name).chmod(0o755)
     (folder/'Dockerfile').write_bytes((ROOT/'layers/base/Dockerfile').read_bytes())
 
 
@@ -193,6 +200,10 @@ def main():
             CACHE['import_images'](ROOT,[image],args.dry_run);return 0
         if args.image_version!='pinned' and not args.import_only:
             raise ValueError('Historical snapshots can only be restored with --import-only')
+        if not args.import_only:
+            # A tag is a cache key: never build under a tag whose recipe changed.
+            wanted={'light':['light'],'all':['raw','base','full','light'],'browser':['full']}.get(args.target,[args.target])
+            IMAGES['verify_pinned_tags'](ROOT,wanted)
         if args.target=='light':
             if not args.dry_run and not args.yes:
                 if not sys.stdin.isatty() or input('Build/import Alpine LIGHT (public downloads, no Docker/Paseo)? [y/N] ').lower()!='y':return 0

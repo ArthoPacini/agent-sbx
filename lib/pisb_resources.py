@@ -35,6 +35,32 @@ def validate(row):
     return row
 
 
+def host_cpus():
+    """Logical CPUs this host can give a guest; None when unknown.
+
+    sbx rejects a request for more CPUs than the host provides, so launches
+    clamp against this instead of failing after the image is ready.
+    """
+    count = os.cpu_count()
+    if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+        return None
+    return count
+
+
+def limit_cpus(cpus):
+    """Never ask for more CPUs than the host has; 0 keeps sbx auto-sizing."""
+    if isinstance(cpus, bool) or not isinstance(cpus, int) or cpus <= 0:
+        return cpus
+    available = host_cpus()
+    return cpus if available is None else min(cpus, available)
+
+
+def reduced(row):
+    """True when this profile asks for more CPUs than the host provides."""
+    validate(row)
+    return limit_cpus(row['cpus']) < row['cpus']
+
+
 def by_id(profile):
     row = next((item for item in PROFILES if item['id'] == profile), None)
     if row is None:
@@ -44,17 +70,19 @@ def by_id(profile):
 
 def summary(row):
     amount = row['memory'][:-1] + (' GB' if row['memory'].endswith('g') else ' MB')
-    return str(row['cpus']) + ' CPUs / ' + amount
+    return str(limit_cpus(row['cpus'])) + ' CPUs / ' + amount
 
 
 def label(row):
     suffix = ' (default)' if row['id'] == DEFAULT else ''
+    if reduced(row):
+        suffix = ' (host max)' + suffix
     return row['title'] + ' — ' + summary(row) + suffix
 
 
 def args(row):
     validate(row)
-    return ['--cpus', str(row['cpus']), '--memory', row['memory']]
+    return ['--cpus', str(limit_cpus(row['cpus'])), '--memory', row['memory']]
 
 
 def load(root):

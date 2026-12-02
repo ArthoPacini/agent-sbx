@@ -35,7 +35,7 @@ pidc [PATH]                   # BASE + Pi, host profile defaults
 pidc --image light [PATH]
 pidc --image full [PATH]       # documents/OCR/media/diagrams/browser
 pidc --agent claude [PATH]
-pidcl [PATH]                  # image → agent → optional instructions
+pidcl [PATH]                  # image → agent → Pi add-ons → optional instructions
 pidc build --image light --yes
 pidc-build --image all --yes
 pidc --dry-run [PATH]          # public JSON command plan; no Docker calls/mkdir
@@ -118,6 +118,18 @@ mounted read-write, so this remains trusted-project mode.
 LIGHT does not include Python/Paseo and stays terminal-only. BASE/FULL images
 must be rebuilt after upgrading because the image recipe hash changes when Paseo
 is added. See [PASEO.md](PASEO.md) for limits and dependency advisories.
+
+## Pi packages / add-ons and guest Pi refresh
+
+`pidcl` has a **Pi packages / add-ons** step for Pi agents (same saved list as
+`pisbl`). Enabled add-ons are merged into the shared host profile's
+`.pi/agent/settings.json` `packages` list at launch — existing declarations are
+preserved; use `pidc --no-addons` to skip the merge.
+
+At guest startup the entrypoint probes the npm registry with a short timeout.
+When the registry is reachable and a strictly newer Pi release exists, it is
+installed into a guest-local prefix used for that session only; offline or on
+any failure the pinned image version stays in use.
 
 ## GitHub read-only access
 

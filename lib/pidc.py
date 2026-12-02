@@ -127,6 +127,39 @@ def prepare_configuration(home, agent):
             (home / '.pi' / sub).mkdir(exist_ok=True, mode=0o700)
 
 
+def merge_pi_addons(home, addons):
+    """Merge enabled launcher add-ons into the shared agent-dir settings.
+
+    The plain-Docker runtime shares the real host Pi profile read-write, so
+    declared packages belong in its settings.json. Existing package
+    declarations are preserved; only missing specs are added. Returns the
+    specs that were added."""
+    addons = tuple(dict.fromkeys(addons))
+    if not addons: return []
+    settings_path = safe_path(home) / '.pi/agent/settings.json'
+    if settings_path.is_symlink(): raise ValueError('Pi settings cannot be a symlink')
+    try:
+        data = json.loads(settings_path.read_text(encoding='utf-8'))
+    except FileNotFoundError:
+        data = {}
+    except (OSError, UnicodeError, ValueError):
+        raise ValueError('Pi settings are not readable JSON; fix or remove ' + str(settings_path)) from None
+    if not isinstance(data, dict): raise ValueError('Pi settings must be a JSON object')
+    packages = data.get('packages') or []
+    if not isinstance(packages, list): raise ValueError('Pi settings packages must be a list')
+    existing = {row if isinstance(row, str) else row.get('source') for row in packages}
+    added = [spec for spec in addons if spec not in existing]
+    if added:
+        packages.extend(added)
+        data['packages'] = packages
+        settings_path.parent.mkdir(parents=True, exist_ok=True)
+        existed = settings_path.exists()
+        settings_path.write_text(json.dumps(data, indent=2) + '\n')
+        if not existed:
+            settings_path.chmod(0o600)
+    return added
+
+
 def plan(root, project, image='base', agent='pi', config_home=None, profile='none', native=(),
          cpus=None, memory=None, uid=None, gid=None, tty=True, interface='terminal', paseo=None,
          github_token_file=None):

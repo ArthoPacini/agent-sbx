@@ -67,6 +67,12 @@ def render_spec(root: Path, flavor: str, toolset: str = 'base', image_version: s
         fragments.append((root / 'flavors' / flavor / 'AGENTS.md').read_text(encoding='utf-8').strip())
     profile['content'] = '\n\n---\n\n'.join(fragments) + '\n'
     if flavor == 'pi-commandcode':
+        # Guest-only best-effort Pi refresh; runs before the pinned pi starts.
+        spec.setdefault('setup', {}).setdefault('files', []).append({
+            'path': '/home/agent/.local/share/pisb/pi-self-update.sh',
+            'content': (root / 'guest/pi-self-update.sh').read_text(encoding='utf-8'),
+            'mode': '0755',
+        })
         packages = ['/opt/pi-commandcode', *addons]
         for row in spec.setdefault('setup', {}).setdefault('files', []):
             if row.get('path') == '/home/agent/.pi/agent/settings.json':

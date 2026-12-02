@@ -1,6 +1,6 @@
 # FULL browser extension — verified
 
-Current FULL: `docker.io/local/agent-sbx-full:browser-v3`, logical size8,510,493,242 bytes. Raw/base image IDs are independent; older FULL tools-v1/v2 kept. Still THREE presets, no fourth browser tier.
+Current FULL: `docker.io/local/agent-sbx-full:browser-v7`, logical size8,510,493,242 bytes measured on browser-v3. Raw/base image IDs are independent; older FULL tools-v1/v2 and browser-v3..v6 kept. Still THREE presets, no fourth browser tier. `browser-lock.json` records the most recent verified browser build (browser-v5); re-measure after the `gh`/Rust tag bump rebuild.
 
 - Pinned Playwright1.64.1 + dependencies in requirements.lock (hashes, ARM64/Python3.14 binary-only).
 - Chromium156.0.8078.4 / revision1248, standard and headless-shell binaries downloaded at BUILD time under /opt/pisb-browsers; no first-use browser download. Browser revision/image metadata in browser-lock.json.

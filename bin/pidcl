@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DC = runpy.run_path(str(ROOT / 'lib/pidc.py'))
 PASEO = runpy.run_path(str(ROOT / 'lib/pisb_paseo.py'))
 GITHUB = runpy.run_path(str(ROOT / 'lib/pisb_github.py'))
+ADDONS = runpy.run_path(str(ROOT / 'lib/pisb_addons.py'))
 
 
 def menu(screen, title, labels, index, message=''):
@@ -68,6 +69,68 @@ def draw_github(screen, root, step, total):
             continue
 
 
+def prompt_text(screen, step, total, title, message, label, initial=''):
+    value = initial
+    try: curses.curs_set(1)
+    except curses.error: pass
+    try:
+        while True:
+            screen.erase(); height, width = screen.getmaxyx()
+            if height < 12 or width < 60:
+                screen.addnstr(0, 0, 'Enlarge terminal to 60x12; Esc cancels.', max(0, width - 1))
+            else:
+                screen.addnstr(0, 2, 'pidcl — ordinary Docker; selected host profile shared RW', width - 4, curses.A_BOLD)
+                screen.addnstr(2, 2, 'Step ' + str(step) + '/' + str(total) + ': ' + title, width - 4)
+                screen.addnstr(4, 3, label, width - 6)
+                screen.addnstr(6, 3, '> ' + value, width - 6)
+                try: screen.move(6, 5 + len(value))
+                except curses.error: pass
+                screen.addnstr(height - 2, 2, 'Type a package name · Enter: save · Backspace: delete · Esc: cancel', width - 4)
+            screen.refresh(); key = screen.getch()
+            if key == 27: return None
+            if key in (curses.KEY_BACKSPACE, 127, 8): value = value[:-1]
+            elif key in (10, 13, curses.KEY_ENTER): return value
+            elif 32 <= key < 127: value += chr(key)
+    finally:
+        try: curses.curs_set(0)
+        except curses.error: pass
+
+
+def draw_addons(screen, root, step, total):
+    message = ''
+    index = 0
+    while True:
+        try: rows = ADDONS['load'](root)
+        except ValueError as error: rows = []; message = str(error)
+        enabled = sum(1 for row in rows if row['enabled'])
+        options = ['Continue — keep saved add-ons (' + str(enabled) + ' enabled)']
+        options += [('[x] ' if row['enabled'] else '[ ] ') + row['spec'] for row in rows]
+        options.append('Add package…')
+        if rows: options.append('Remove package…')
+        index = max(0, min(index, len(options) - 1))
+        answer = menu(screen, 'Step ' + str(step) + '/' + str(total) + ': Pi packages / add-ons', options, index, message)
+        if answer in (None, 'back'): return answer
+        index = answer
+        if answer == 0: return 'next'
+        if 1 <= answer <= len(rows):
+            state = ADDONS['toggle'](root, rows[answer - 1]['spec'])
+            message = ('Enabled ' if state else 'Disabled ') + rows[answer - 1]['spec']
+            continue
+        if answer == len(rows) + 1:
+            value = prompt_text(screen, step, total, 'Pi packages / add-ons', message,
+                                'npm package name or npm:/git:/https:// source')
+            if value:
+                try:
+                    spec = ADDONS['add'](root, value); message = 'Saved and enabled ' + spec; index = 1
+                except ValueError as error: message = 'Not added: ' + str(error)
+            continue
+        choice = menu(screen, 'Step ' + str(step) + '/' + str(total) + ': Remove Pi add-on',
+                      [row['spec'] for row in rows] + ['Cancel'], 0, message)
+        if isinstance(choice, int) and choice < len(rows):
+            spec = rows[choice]['spec']; ADDONS['remove'](root, spec)
+            message = 'Removed ' + spec; index = 0
+
+
 def choose(screen, root, dry=False):
     screen.keypad(True)
     try: curses.curs_set(0)
@@ -75,6 +138,7 @@ def choose(screen, root, dry=False):
     catalog = DC['manifest'](root)['images']; names = ['base', 'light', 'full']; selected = {}; step_index = 0
     while True:
         flow = ['image', 'agent']
+        if selected.get('agent') == 'pi': flow.append('addons')
         if (selected.get('image') and selected.get('agent') == 'pi'
                 and 'paseo' in catalog[selected['image']]['interfaces']):
             flow.append('interface')
@@ -97,6 +161,11 @@ def choose(screen, root, dry=False):
             if answer is None: return None
             if answer == 'back': step_index = 0; continue
             selected['agent'] = agents[answer]; selected.pop('interface', None); step_index = 2
+        elif name == 'addons':
+            answer = draw_addons(screen, root, step_index + 1, total)
+            if answer is None: return None
+            if answer == 'back': step_index = 1; continue
+            step_index += 1
         elif name == 'interface':
             options = ['Terminal - normal agent session',
                        'Paseo - browser UI (experimental; password prompt next)']

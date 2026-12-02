@@ -112,3 +112,19 @@ class PrepareKitTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PiRefreshTests(unittest.TestCase):
+    def test_pi_commandcode_renders_guest_self_update(self):
+        spec = RENDERER['render_spec'](ROOT, 'pi-commandcode')
+        files = {row['path']: row for row in spec['setup']['files']}
+        self.assertIn('/home/agent/.local/share/pisb/pi-self-update.sh', files)
+        self.assertEqual(files['/home/agent/.local/share/pisb/pi-self-update.sh']['mode'], '0755')
+        entry = ' '.join(spec['sandbox']['entrypoint'])
+        self.assertIn('pi-self-update.sh', entry)
+        self.assertIn('pi-latest/bin', entry)
+
+    def test_claude_flavor_has_no_pi_refresh(self):
+        spec = RENDERER['render_spec'](ROOT, 'claude')
+        paths = [row['path'] for row in spec['setup'].get('files', [])]
+        self.assertNotIn('/home/agent/.local/share/pisb/pi-self-update.sh', paths)

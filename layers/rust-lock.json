@@ -1,0 +1,25 @@
+{
+  "rustup": {
+    "version": "1.29.3",
+    "url": "https://static.rust-lang.org/rustup/dist/aarch64-unknown-linux-gnu/rustup-init",
+    "sha256": "9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282"
+  },
+  "rust": {
+    "stable": "1.99.1",
+    "nightly": "2026-11-01",
+    "components": [
+      "clippy",
+      "rustfmt"
+    ]
+  },
+  "wasm-pack": {
+    "version": "0.15.1",
+    "url": "https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.1/wasm-pack-v0.15.1-aarch64-unknown-linux-musl.tar.gz",
+    "sha256": "7004853c7925ae1984033b5f25866ec604bbc921ef956d5e6c5595bc5af6d30c"
+  },
+  "diesel-cli": {
+    "version": "2.4.0",
+    "features": "postgres",
+    "source": "cargo install diesel_cli --version 2.4.0 --no-default-features --features postgres --locked"
+  }
+}

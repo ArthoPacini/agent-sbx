@@ -29,8 +29,20 @@ if [ -n "${PIDC_GITHUB_TOKEN_FILE:-}" ] && [ -r "$PIDC_GITHUB_TOKEN_FILE" ]; the
     export GIT_CONFIG_VALUE_0='!gh auth git-credential'
   fi
 fi
+# Best-effort Pi refresh before the agent starts: probe the npm registry with a
+# short timeout; when reachable and a strictly newer release exists, install it
+# into a container-local prefix. Offline or on any failure the pinned image
+# version stays in use.
 if command -v gosu >/dev/null 2>&1; then
-  exec gosu "$uid:$gid" "$@"
+  run_as() { gosu "$uid:$gid" "$@"; }
+  exec_as() { exec gosu "$uid:$gid" "$@"; }
 else
-  exec su-exec "$uid:$gid" "$@"
+  run_as() { su-exec "$uid:$gid" "$@"; }
+  exec_as() { exec su-exec "$uid:$gid" "$@"; }
 fi
+update_script=/usr/local/lib/pidc/pi-self-update.sh
+if [ "${PIDC_AGENT:-pi}" = pi ] && [ -r "$update_script" ]; then
+  run_as sh "$update_script" || true
+  export PATH="$HOME/.local/share/pisb/pi-latest/bin:$PATH"
+fi
+exec_as "$@"
