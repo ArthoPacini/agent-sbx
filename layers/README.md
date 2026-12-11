@@ -1,10 +1,12 @@
-# Three cumulative tiers plus Alpine LIGHT — built and verified
+# Cumulative tiers plus the optional Rust variants and Alpine LIGHT — built and verified
 
 | Tier | Command | Image | Logical uncompressed size |
 | --- | --- | --- | --- |
 | RAW | pisbr (also --tools raw) | local/agent-sbx-raw:agents-v4 | rebuilt with `gh`; 5.89 GB before it |
 | BASE | pisb (default) | local/agent-sbx-base:tools-v6 | rebuilt with `gh` and Rust toolchains; 6.38 GB before either |
-| FULL | pisbf (also --tools full/docs/ocr) | local/agent-sbx-full:browser-v7 | rebuilt with `gh` and Rust toolchains; 10.89 GB before either |
+| FULL | pisbf (also --tools full/docs/ocr) | local/agent-sbx-full:browser-v8 | rebuilt with `gh` and Rust toolchains; 10.89 GB before either |
+| BASE-RUST | pisb --tools base-rust | local/agent-sbx-base:rust-v1 | BASE plus the opt-in Rust/LLVM dev layer; re-measure |
+| FULL-RUST | pisb --tools full-rust | local/agent-sbx-full:rust-v1 | FULL plus the same Rust/LLVM dev layer; re-measure |
 | LIGHT | pisb --tools light | local/agent-sbx-light:alpine-v1 | Alpine/Pi terminal only |
 
 User approved additive pisbr/raw and pisbf/full Stow functions; installed and tested from a fresh shell and real agent requests. Existing pisb/base and compatibility functions unchanged. Source ONLY ~/.config/zsh/55-pisb.zsh or open a new terminal. Repo executables bin/pisbr/bin/pisbf available too.
@@ -42,16 +44,62 @@ Safe noninteractive tool defaults only; no forced CI/TERM/NO_COLOR/editor identi
 
 ## FULL
 
-Cumulative BASE content plus refreshed documents-v4 and browser-core-v5 foundations; current runtime browser-v7 includes the common release and updated Python/browser locks. Curated full document/data/OCR/media/browser stack, NOT every cloud SDK/language toolchain or huge ML download.
+Cumulative BASE content plus refreshed documents-v4 and browser-core-v6 foundations; current runtime browser-v8 includes the common release and updated Python/browser locks. Curated full document/data/OCR/media/browser stack, NOT every cloud SDK/language toolchain or huge ML download.
 
 - Pandoc, Poppler, qpdf, XML/metadata/HTML tools and fonts.
 - Hash-locked, binary-only ARM64/Python3.14-compatible image-owned venv: python-docx/openpyxl/python-pptx/pypdf/pdfplumber/Pillow, lxml/defusedxml/BeautifulSoup, ReportLab/WeasyPrint, DuckDB/pandas/matplotlib, csvkit/sqlite-utils, selected MarkItDown document extras. No cloud/LLM/audio extras. Magika/ONNX file-type dependencies bundled by MarkItDown, not speech/generative models.
 - Tesseract eng/por/osd, OCRmyPDF/Ghostscript, mutool, typst, htmlq.
 - FFmpeg/ffprobe, ImageMagick7, SVG/Graphviz, image compression and SoX.
 
-No LibreOffice: no full-fidelity Office->PDF or XLSX recalculation promise. openpyxl formulas are preserved but no computed cache; verified explicitly. WeasyPrint covers HTML/CSS->PDF, not arbitrary Office rendering. Playwright1.65.2/Chromium159 and Mermaid CLI12.2 added and verified, with guest-only strict proxy/CA handling; no TeX, cloud CLIs or large ASR/model weights. Those can be deliberately added later/on demand without expanding LIGHT or installing unrequested heavyweight suites.
+No LibreOffice: no full-fidelity Office->PDF or XLSX recalculation promise. openpyxl formulas are preserved but no computed cache; verified explicitly. WeasyPrint covers HTML/CSS->PDF, not arbitrary Office rendering. Playwright1.65.2/Chromium159, Google Chrome Stable159 (`/usr/bin/google-chrome-stable`, also on `/usr/bin/google-chrome` and `/usr/bin/chromium`, `CHROME_PATH` set) and Mermaid CLI12.2 added; CDP clients such as pi-browser-use/chrome-devtools-mcp need the real Chrome install because they never look in Playwright's `/opt/pisb-browsers` cache. Guest-only strict proxy/CA handling; no TeX, cloud CLIs or large ASR/model weights. Those can be deliberately added later/on demand without expanding LIGHT or installing unrequested heavyweight suites.
 
 Use python-docs for document Python; PATH also selects the image-owned venv. A wrapper execs the actual venv path; an outer symlink was found to bypass CPython venv detection and fixed in one bounded step. DuckDB2 relation.fetchone was removed; fixture was updated once to fetchall based on its explicit error.
+
+## BASE-RUST and FULL-RUST
+
+Two opt-in variants keep the Rust development toolchain out of the default
+images: `--tools base-rust` and `--tools full-rust`. They are the same BASE and
+FULL content plus one extra layer built from `layers/rust/Dockerfile`, with its
+own tags (`agent-sbx-base:rust-v1`, `agent-sbx-full:rust-v1`) and its own recipe
+digest. `layers/tiers.json` also adds `tools-rust.md` to their instruction
+fragments, so only those guests are told the tools exist.
+
+The layer adds, all pinned in `layers/rust-tools-lock.json` (kept separate from
+`layers/rust-lock.json`, which pins the toolchains themselves and is shared with
+BASE):
+
+- LLVM from apt: `clang`, `llvm`/`llvm-config`, `ld.lld`, `lldb`, `libclang-dev`
+  and `gdb` for the `rust-gdb`/`rust-lldb` wrappers, plus the `mold` linker.
+  Note the rootfs ships LLVM 21: `/usr/bin/lld` is only a dispatcher and exits
+  non-zero, so probe `ld.lld --version` instead.
+- `rust-src` and `llvm-tools-preview` on both toolchains and `miri` on nightly,
+  which enables `cargo miri test` and `cargo llvm-cov`.
+- Zig 0.16.0 in `/opt/zig` (sha256 verified against the lock) for `cargo zigbuild`.
+- Pinned cargo subcommands: `nextest`, `audit`, `deny`, `outdated`, `watch`,
+  `insta`, `expand`, `llvm-cov`, `fuzz`, `zigbuild`, `binstall`, `cross`,
+  `sccache`, `bacon`, `flamegraph`, `mdbook`.
+
+Crate versions are exact and installed with `--locked` from each crate's
+published `Cargo.lock`. `--locked` is mandatory (`cargo-nextest` has a
+compile-time tripwire) and the registry/install target are BuildKit cache mounts,
+so a retry reuses downloads and objects while the image only gains the binaries.
+Every locked crate must build on the image's own stable toolchain: `cargo-binstall`
+is held at 1.27.0 because 1.28+ requires rustc 1.100, and crate/toolchain move
+together or not at all.
+
+`cargo-zigbuild`, `cargo-binstall`, `bacon` and `cross` have no usable
+`--version` (the first parses only `zigbuild`, the second disables clap's version
+flag, `bacon` disables version and help, and `cross --version` prints and then
+continues into `cargo metadata`), so the image verifies them with `command -v`.
+
+Foundation tags: BASE-RUST builds on `utilities-v4` as `utilities-rust-v1` and
+FULL-RUST builds on `browser-core-v6` as `browser-rust-v1`; the shared runtime
+layer is then applied on top, exactly as for BASE/FULL.
+
+```sh
+python3 bin/pisb-build --target base-rust --yes
+python3 bin/pisb-build --target full-rust --yes
+```
 
 ## Alpine LIGHT
 
@@ -64,13 +112,13 @@ not the standard prompt's private-Docker claims. See ../UPDATES.md.
 
 ## Guidance and tests
 
-layers/tiers.json is the public registry. Renderer generates 6 kits (2 agents x 3 tiers) from same agent/auth scripts:
+layers/tiers.json is the public registry. Renderer generates 10 standard kits (2 agents x 5 tiers; LIGHT adds one Pi terminal kit) from the same agent/auth scripts:
 
 COMMON + TOOLS-RAW + optional TOOLS-BASE + optional TOOLS-FULL. Pi and Claude receive identical environment-only text. See ../INSTRUCTIONS.md.
 
 Pi gets AGENTS.md, native gets CLAUDE.md in the guest-only workspace parent. Project files preserved; Markdown changes need no image rebuild. Never claim a higher tier's tools in a raw guest. All tool inventory fragments live under agents/tools-*.md.
 
-The current suite and offline validation cover ten kits: six standard terminal, three Paseo and one Alpine LIGHT. See UPDATES.md for current release proofs. Earlier explicit live agent regressions (not repeated for Paseo): Pi/CC and native Claude on all tiers, OR/Codex on base, native environment+project contexts unchanged; 8 tiny real model prompts, all guests fresh10CPU/24GiB and removed. Safe reports .run/checks/tier-agents-live.json and claude-production-*-live.json.
+The current suite and offline validation cover sixteen kits: ten standard terminal, five Paseo and one Alpine LIGHT. See UPDATES.md for current release proofs. Earlier explicit live agent regressions (not repeated for Paseo): Pi/CC and native Claude on all tiers, OR/Codex on base, native environment+project contexts unchanged; 8 tiny real model prompts, all guests fresh10CPU/24GiB and removed. Safe reports .run/checks/tier-agents-live.json and claude-production-*-live.json.
 
 New tool audit passed in actual BASE and FULL guests (ast-grep, bat, delta, just, actionlint, hadolint; typst, mutool, htmlq, Mermaid, tesseract OSD): `.run/checks/tools-v2-live.json`.
 

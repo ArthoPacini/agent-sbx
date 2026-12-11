@@ -17,7 +17,7 @@ class BrowserLayerTests(unittest.TestCase):
             for tier in ('raw','base','full'):
                 spec=RENDERER['render_spec'](ROOT,flavor,tier)
                 self.assertEqual('pisb-browser' in spec['agentInstructions']['content'],tier=='full')
-                if tier=='full':self.assertEqual(spec['sandbox']['image'],'docker.io/local/agent-sbx-full:browser-v7')
+                if tier=='full':self.assertEqual(spec['sandbox']['image'],'docker.io/local/agent-sbx-full:browser-v8')
 
     def test_proxy_options_do_not_leak_credentials_into_server_url(self):
         with patch.dict(os.environ,{'HTTPS_PROXY':'http://fake-user:FAKE_PASSWORD@127.0.0.1:3128','NO_PROXY':'localhost,127.0.0.1'},clear=True):
@@ -34,6 +34,14 @@ class BrowserLayerTests(unittest.TestCase):
         recipe=(ROOT/'layers/browser/Dockerfile').read_text()
         self.assertIn('PLAYWRIGHT_BROWSERS_PATH=/opt/pisb-browsers',recipe)
         self.assertIn('install --with-deps chromium',recipe)
+        # CDP clients (pi-browser-use/chrome-devtools-mcp) do not use Playwright's
+        # browser cache: the recipe ships real Chrome Stable on the paths they probe.
+        chrome=json.loads((ROOT/'layers/browser/chrome-lock.json').read_text())
+        self.assertRegex(chrome['sha256'],r'^[a-f0-9]{64}$')
+        self.assertIn('google-chrome-stable_'+chrome['version']+'_arm64.deb',chrome['url'])
+        self.assertIn('sha256sum -c -',recipe)
+        self.assertIn('CHROME_PATH=/usr/bin/google-chrome-stable',recipe)
+        self.assertIn('ln -sf /usr/bin/google-chrome-stable /usr/bin/chromium',recipe)
         script=(ROOT/'layers/browser/pisb-browser').read_text()
         self.assertIn('ignore_https_errors=False',script)
         self.assertNotIn('ignore_https_errors=True',script)

@@ -21,12 +21,14 @@ GITHUB=runpy.run_path(str(ROOT/'lib/pisb_github.py'))
 AGENTS=[('pi','Pi'),('claude','Native Claude Code subscription')]
 TIERS=[('raw','RAW - agents/private Docker foundation'),('base','BASE - small coding utilities (default)'),
        ('full','FULL - documents/data/OCR/media + browser'),
+       ('base-rust','BASE-RUST - BASE + Rust/LLVM development toolchain'),
+       ('full-rust','FULL-RUST - FULL + Rust/LLVM development toolchain'),
        ('light','LIGHT - Alpine, Pi terminal only; no Docker/Paseo')]
 
 
 def launch_command(root,workspace,tier,agent,version='pinned',native_args=(),sessions='persistent',instruction_profile='none',resume=False,interface='terminal',paseo=None,cpus=None,memory=None):
     if agent=='chatgpt':agent='pi'
-    if tier not in {'raw','base','full','light'} or agent not in {a[0] for a in AGENTS}:raise ValueError('Invalid launcher selection')
+    if tier not in {'raw','base','full','base-rust','full-rust','light'} or agent not in {a[0] for a in AGENTS}:raise ValueError('Invalid launcher selection')
     IMAGES['resolve'](root,tier,version)
     if tier=='light' and (agent=='claude' or interface!='terminal'):
         raise ValueError('LIGHT is Pi-only and terminal-only; no Docker, Claude or Paseo')
@@ -260,7 +262,7 @@ def main():
     parser.add_argument('workspace',nargs='?',default='.')
     parser.add_argument('--dry-run',action='store_true',help='interactive menus, then print plan WITHOUT build/launch')
     parser.add_argument('--plan',action='store_true',help='noninteractive public command plan ONLY')
-    parser.add_argument('--tier',default='base',choices=['raw','base','full','light'])
+    parser.add_argument('--tier',default='base',choices=['raw','base','full','base-rust','full-rust','light'])
     parser.add_argument('--agent',choices=[a[0] for a in AGENTS],help='harness shortcut: pi or claude')
     parser.add_argument('--profile',help='harness shortcut (pi|claude) or instruction profile name')
     parser.add_argument('--instruction-profile',default='none',help='optional profile folder name')

@@ -77,7 +77,7 @@ and installer do not inspect, back up, or rewrite actual native credentials.
 | LIGHT | `agent-sbx-light:alpine-v1` | Alpine, Pi terminal only; **no Docker/Paseo/Claude** |
 | RAW | `agent-sbx-raw:agents-v4` | shared agents + private Docker + optional Paseo |
 | BASE | `agent-sbx-base:tools-v6` | RAW + coding utilities, default |
-| FULL | `agent-sbx-full:browser-v7` | BASE + documents/OCR/media/browser |
+| FULL | `agent-sbx-full:browser-v8` | BASE + documents/OCR/media/browser + Chrome Stable |
 
 ```sh
 python3 bin/pisbl /path/to/project
@@ -152,6 +152,96 @@ python3 bin/pisb-build --target base --yes   # default tier only
 python3 bin/pisb-build --target all --yes    # BASE + FULL; LIGHT unchanged
 ```
 
+## Optional Rust development tiers (BASE-RUST, FULL-RUST)
+
+The Rust/LLVM development toolchain is **not** part of BASE or FULL. They keep
+their previous tags and content (`tools-v6`, `browser-v8`, foundations
+`utilities-v4`/`documents-v4`/`browser-core-v6`); a new optional layer provides it:
+
+| Tier | Command | Tag | Content |
+| --- | --- | --- | --- |
+| BASE-RUST | `--tools base-rust` | `agent-sbx-base:rust-v1` | BASE + Rust layer |
+| FULL-RUST | `--tools full-rust` | `agent-sbx-full:rust-v1` | FULL + the same Rust layer |
+
+The layer is `layers/rust/Dockerfile` with `ARG PARENT_IMAGE`; it builds as
+foundation `utilities-rust-v1` from `utilities-v4` and as `browser-rust-v1` from
+`browser-core-v6`, and the shared runtime layer is applied on top exactly as for
+BASE/FULL. It adds:
+
+- LLVM (21.1.8 in this rootfs) from apt: `clang`, `llvm`/`llvm-config`, `ld.lld`,
+  `lldb`, `libclang-dev` (FFI/`bindgen`) and `gdb` for the `rust-gdb`/`rust-lldb`
+  wrappers; `mold` as a fast linker.
+- `rust-src` and `llvm-tools-preview` on both toolchains, plus `miri` on nightly.
+- Zig 0.16.0 in `/opt/zig` for `cargo zigbuild`, sha256-verified from the lock.
+- Pinned cargo subcommands: `nextest`, `audit`, `deny`, `outdated`, `watch`,
+  `insta`, `expand`, `llvm-cov`, `fuzz`, `zigbuild`, `binstall`, `cross`,
+  `sccache`, `bacon`, `flamegraph` and `mdbook`. `proptest`/`criterion` remain
+  ordinary per-project dependencies.
+
+`layers/rust-tools-lock.json` is a separate pin file so editing a Rust tool
+version does not invalidate the BASE/FULL tags; `layers/rust-lock.json` keeps
+pinning the toolchains themselves for BASE. The layer reads its lock with `jq`
+and installs `name@version` `--locked` from source. `--locked` is mandatory, not
+cosmetic: `cargo-nextest` has a compile-time tripwire. The cargo registry and the
+install target are BuildKit cache mounts, so a retry reuses downloads and compiled
+objects while only the binaries land in the image. The lock is copied to
+`/opt/pisb-rust/rust-tools-lock.json` and asserted by `checks/test_tiers.py`;
+`checks/tools-v2-live.py` exercises the tools in a disposable guest.
+
+Every locked crate must build on the image's own stable toolchain, so a crate's
+declared `rust-version` may not exceed 1.99.1. `cargo-binstall` is held at 1.27.0
+for that reason (1.28.0+ requires rustc 1.100.0); bump the toolchain and the
+crate together, never the crate alone.
+
+A `--version` smoke check does not exist on every CLI, so verification uses
+`command -v` for four of them: `cargo-zigbuild` only parses `zigbuild`,
+`cargo-binstall` sets `disable_version_flag`, `bacon` disables both version and
+help, and `cross --version` prints the version and then continues into
+`cargo metadata` (which fails outside a Cargo project). `ld.lld --version`
+replaces `lld --version` because Ubuntu's `lld` is only a dispatcher that exits
+non-zero.
+
+```sh
+python3 bin/pisb-build --target base-rust --yes   # expect a long cargo build
+python3 bin/pisb-build --target full-rust --yes
+python3 bin/pisb-build --target all --yes         # adds both Rust tiers to the standard build
+```
+
+## FULL browser: real Google Chrome Stable (pi-browser-use fix)
+
+Pi extensions such as `pi-browser-use` (through `chrome-devtools-mcp`) launch their
+own Chrome and only probe `CHROME_PATH`, `executablePath`, or the conventional
+paths `/usr/bin/google-chrome-stable`, `/usr/bin/google-chrome`, `/usr/bin/chromium`.
+FULL only shipped Playwright's private Chromium under `/opt/pisb-browsers`, so the
+extension failed with `Chrome executable was not found. Install Google Chrome Stable
+or set executablePath.` even though the image had a browser.
+
+FULL now installs the official **Google Chrome Stable 159.0.8154.58 arm64** deb from
+a versioned `dl.google.com` URL whose SHA256 is pinned in `layers/browser/chrome-lock.json`;
+the build verifies the checksum before installing. `/usr/bin/google-chrome-stable`
+and `/usr/bin/google-chrome` exist, `/usr/bin/chromium` is an alias, and
+`CHROME_PATH=/usr/bin/google-chrome-stable` is exported. The deb's apt source and
+daily cron entry are removed and the deb is deleted, so the guest `apt-get update`
+never contacts `dl.google.com`. Playwright keeps its own `/opt/pisb-browsers`
+Chromium for `pisb-browser`/`python-docs`, and `PIP`/Puppeteer paths are unchanged.
+
+Firefox and Edge are **not** installed: `pi-browser-use`/`chrome-devtools-mcp` speak
+CDP only, so neither browser can be used by that stack. Ask for them separately if
+another tool needs them.
+
+The browser recipe changed, so the pinned tags moved: browser foundation
+`browser-core-v5` -> `browser-core-v6` and FULL `browser-v7` -> `browser-v8`.
+RAW, BASE and LIGHT are unchanged; old tags are preserved. Build/import the new
+FULL tag once:
+
+```sh
+python3 bin/pisb-build --target full --yes
+```
+
+Verify inside the guest with `command -v google-chrome-stable` and
+`pi` -> `browser_setup`/`browser_navigate`. If Chrome reports a namespace sandbox
+error (only expected inside nested Docker with a restricted seccomp profile), pass
+`chromeArgs: ["--no-sandbox"]` in the extension config.
 
 ## Guest-side Pi refresh (best effort)
 

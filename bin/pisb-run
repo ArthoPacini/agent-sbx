@@ -39,7 +39,9 @@ Launcher options (consumed here, NOT forwarded as sbx model features):
   --provider commandcode|openrouter|deepseek|chatgpt
                                    deepseek uses a direct DeepSeek API key;
                                    chatgpt uses verified legacy OAuth inside Pi; codex is an alias
-  --tools light|raw|base|full      LIGHT is Alpine/Pi terminal only, no Docker/Paseo
+  --tools light|raw|base|full|base-rust|full-rust
+                                   LIGHT is Alpine/Pi terminal only, no Docker/Paseo;
+                                   *-rust add the pinned Rust/LLVM dev toolchain
                                    docs/ocr are aliases for full
   --interface terminal|paseo       default terminal; Paseo is optional, Pi-only, direct-local
   --paseo-port auto|PORT           host loopback port (1024..65535); default auto
@@ -62,6 +64,8 @@ Bare pisb uses defaults.provider + base tools (shipped default: CommandCode).
 pisbr selects raw; pisbf selects full. Both retain the same agents/auth.
 Compatibility: pisb-tools defaults to OpenRouter; pisb-commandcode to CommandCode.
 Pi and Claude share each tier image: raw -> base utilities -> full docs/data/OCR/media.
+BASE-RUST and FULL-RUST are the same images plus the Rust/LLVM development
+layer (clang/llvm/lld/lldb/mold, zig, nextest, audit, deny, sccache, miri, ...).
 Claude uses its own subscription, model/effort and CLAUDE.md, not a Pi provider.
 Full includes Chromium/Playwright; omits LibreOffice/TeX/cloud SDKs/large speech models.
 Each launch gets a fresh UUID name and --rm cleanup; fixed names/detach/cloud disabled.
@@ -188,8 +192,8 @@ def parse_selection(flavor: str, arguments: list[str], defaults: dict) -> dict:
         raise ValueError("agent must be pi or claude")
     if selection["provider"] not in PROVIDER_FIELDS:
         raise ValueError("provider must be commandcode, openrouter, deepseek or chatgpt (Pi OpenAI-account profile)")
-    if selection['toolset'] not in {'raw', 'base', 'full', 'light'}:
-        raise ValueError('tools must be light, raw, base or full (docs/ocr alias full)')
+    if selection['toolset'] not in {'raw', 'base', 'full', 'base-rust', 'full-rust', 'light'}:
+        raise ValueError('tools must be light, raw, base, full, base-rust or full-rust (docs/ocr alias full)')
     if selection['toolset']=='light' and (selection['agent']!='pi' or selection['interface']!='terminal'):
         raise ValueError('LIGHT is Pi-only and terminal-only; no Docker, Claude or Paseo')
     if len(selection["workspaces"]) > 1:
@@ -240,7 +244,7 @@ def parse_selection(flavor: str, arguments: list[str], defaults: dict) -> dict:
 
 
 def ensure_supported(selection: dict):
-    if selection['toolset'] not in {'raw', 'base', 'full', 'light'}:
+    if selection['toolset'] not in {'raw', 'base', 'full', 'base-rust', 'full-rust', 'light'}:
         raise ValueError('Unknown tool tier; no sandbox started')
     if selection.get('interface') == 'paseo':
         extra, _, _ = sandbox_options(selection['sandbox_args'], {'cpus': 1, 'memory': '1g'})

@@ -24,7 +24,7 @@ class PrepareKitTests(unittest.TestCase):
         self.assertNotIn("extends", spec)
 
     def test_both_runtime_agents_receive_identical_environment_only_content(self):
-        for tier in ('raw','base','full'):
+        for tier in ('raw','base','full','base-rust','full-rust'):
             with self.subTest(tier=tier):
                 pi=RENDERER['render_spec'](ROOT,'pi-commandcode',tier)
                 claude=RENDERER['render_spec'](ROOT,'claude',tier)
@@ -35,18 +35,19 @@ class PrepareKitTests(unittest.TestCase):
                 for forbidden in ('CommandCode','GOAT','OpenRouter','You are Pi','Claude Code','not Pi','native Claude'):
                     self.assertNotIn(forbidden,content)
 
-    def test_three_tier_images_and_append_only_environment_overlays(self):
+    def test_all_tier_images_and_append_only_environment_overlays(self):
         registry=json.loads((ROOT/'layers/tiers.json').read_text())
         for flavor in ('pi-commandcode','claude'):
-            for tier in ('raw','base','full'):
+            for tier in ('raw','base','full','base-rust','full-rust'):
                 with self.subTest(flavor=flavor,tier=tier):
                     spec=RENDERER['render_spec'](ROOT,flavor,tier)
                     self.assertEqual(spec['sandbox']['image'],registry[tier]['image'])
                     content=spec['agentInstructions']['content']
                     self.assertIn('# Sandbox',content)
                     self.assertIn('# Tools',content)
-                    self.assertEqual('# More tools' in content,tier in {'base','full'})
-                    self.assertEqual('pisb-browser' in content,tier=='full')
+                    self.assertEqual('# More tools' in content,tier in {'base','full','base-rust','full-rust'})
+                    self.assertEqual('pisb-browser' in content,tier in {'full','full-rust'})
+                    self.assertEqual('# Rust development toolchain' in content,tier in {'base-rust','full-rust'})
         self.assertEqual(RENDERER['canonical_toolset']('docs'),'full')
 
     def test_capabilities_explain_private_docker_workspace_and_limits(self):
@@ -58,7 +59,8 @@ class PrepareKitTests(unittest.TestCase):
 
     def test_active_profiles_have_a_small_context_budget_and_keep_core_rules(self):
         for flavor in ('pi-commandcode','claude'):
-            for tier,budget in (('raw',3300),('base',4600),('full',6900)):
+            for tier,budget in (('raw',3300),('base',4600),('full',6900),
+                                ('base-rust',6600),('full-rust',8900)):
                 with self.subTest(flavor=flavor,tier=tier):
                     content=RENDERER['render_spec'](ROOT,flavor,tier)['agentInstructions']['content']
                     self.assertLessEqual(len(content),budget)
@@ -68,7 +70,7 @@ class PrepareKitTests(unittest.TestCase):
 
     def test_no_agent_specific_reference_files_are_injected(self):
         for flavor in ('pi-commandcode','claude'):
-            for tier in ('raw','base','full'):
+            for tier in ('raw','base','full','base-rust','full-rust'):
                 spec=RENDERER['render_spec'](ROOT,flavor,tier)
                 docs=[f for f in spec['setup']['files'] if '/pisb/reference/' in f['path']]
                 self.assertEqual(docs,[])

@@ -102,8 +102,9 @@ class LauncherTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'does not match'):
             self.command(['--provider', 'openrouter', '--model', 'openai-codex/gpt-6.1-sol'])
 
-    def test_raw_base_full_tiers_and_full_aliases(self):
-        for tier,canonical in (('raw','raw'),('base','base'),('full','full'),('docs','full'),('ocr','full')):
+    def test_raw_base_full_rust_tiers_and_full_aliases(self):
+        for tier,canonical in (('raw','raw'),('base','base'),('full','full'),('docs','full'),('ocr','full'),
+                               ('base-rust','base-rust'),('full-rust','full-rust')):
             with self.subTest(tier=tier):
                 command=self.command(['--tools',tier],flavor='pi')
                 suffix='' if canonical=='base' else '-'+canonical

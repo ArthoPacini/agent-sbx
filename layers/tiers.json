@@ -13,11 +13,28 @@
     ]
   },
   "full": {
-    "image": "docker.io/local/agent-sbx-full:browser-v7",
+    "image": "docker.io/local/agent-sbx-full:browser-v8",
     "instructions": [
       "tools-raw.md",
       "tools-base.md",
       "tools-full.md"
+    ]
+  },
+  "base-rust": {
+    "image": "docker.io/local/agent-sbx-base:rust-v1",
+    "instructions": [
+      "tools-raw.md",
+      "tools-base.md",
+      "tools-rust.md"
+    ]
+  },
+  "full-rust": {
+    "image": "docker.io/local/agent-sbx-full:rust-v1",
+    "instructions": [
+      "tools-raw.md",
+      "tools-base.md",
+      "tools-full.md",
+      "tools-rust.md"
     ]
   },
   "light": {

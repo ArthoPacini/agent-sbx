@@ -5,24 +5,27 @@ The injected prompt now contains facts about the **environment only**. It does n
 ## Active files
 
 ```text
-agents/common.md       RAW/BASE/FULL
-agents/tools-raw.md    RAW/BASE/FULL
+agents/common.md       RAW/BASE/FULL/BASE-RUST/FULL-RUST
+agents/tools-raw.md    RAW/BASE/FULL/BASE-RUST/FULL-RUST
 agents/common-light.md  Alpine LIGHT
 agents/tools-light.md   Alpine LIGHT
-agents/tools-base.md   BASE and FULL
-agents/tools-full.md   FULL
+agents/tools-base.md   BASE, FULL, BASE-RUST and FULL-RUST
+agents/tools-full.md   FULL and FULL-RUST
+agents/tools-rust.md   BASE-RUST and FULL-RUST (opt-in Rust/LLVM layer)
 ```
 
 Rendered order for active profiles:
 
 ```text
-light: common-light + tools-light (Pi terminal only, no Docker/Paseo/Claude)
-raw:  common + tools-raw
-base: common + tools-raw + tools-base
-full: common + tools-raw + tools-base + tools-full
+light:     common-light + tools-light (Pi terminal only, no Docker/Paseo/Claude)
+raw:       common + tools-raw
+base:      common + tools-raw + tools-base
+full:      common + tools-raw + tools-base + tools-full
+base-rust: common + tools-raw + tools-base + tools-rust
+full-rust: common + tools-raw + tools-base + tools-full + tools-rust
 ```
 
-`tools-base.md` lists only extra tools. It does not mention raw or full. `tools-full.md` lists only additional capabilities. Raw output has no knowledge of higher tiers.
+`tools-base.md` lists only extra tools. It does not mention raw or full. `tools-full.md` lists only additional capabilities. `tools-rust.md` is appended only for the opt-in Rust tiers, so a plain BASE/FULL guest is never told those tools exist. Raw output has no knowledge of higher tiers.
 
 Pi receives `AGENTS.md`. Native Claude receives `CLAUDE.md`. **The text is identical.** Only the filename differs, because each CLI expects its own convention.
 
@@ -34,6 +37,8 @@ Measured custom content:
 | base | 715 | 4,151 | 108 | 1,038 |
 | full | 1,067 | 6,231 | 174 | 1,558 |
 | light | 293 | 1,917 | 27 | 480 |
+| base-rust | 925 | 6,267 | 141 | 1,567 |
+| full-rust | 1,249 | 8,491 | 208 | 2,123 |
 
 The prompt covers:
 

@@ -1,0 +1,73 @@
+{
+  "note": "Pins for the optional Rust development layer (BASE-RUST/FULL-RUST). layers/rust-lock.json stays the pin file for the Rust toolchains themselves and is not used here; this file only adds what the rust layer installs on top of an existing BASE/FULL foundation.",
+  "components": {
+    "note": "Added to the toolchains the BASE foundation already installed; miri exists only on nightly.",
+    "stable": [
+      "rust-src",
+      "llvm-tools-preview"
+    ],
+    "nightly": [
+      "rust-src",
+      "llvm-tools-preview",
+      "miri"
+    ]
+  },
+  "zig": {
+    "version": "0.16.0",
+    "url": "https://ziglang.org/download/0.16.0/zig-aarch64-linux-0.16.0.tar.xz",
+    "sha256": "ea4b09bfb22ec6f6c6ceac57ab63efb6b46e17ab08d21f69f3a48b38e1534f17",
+    "install": "/opt/zig"
+  },
+  "cargoTools": {
+    "note": "Exact crate versions installed from source with the image's own rustc and --locked (each published crate ships a Cargo.lock; cargo-nextest refuses to build without --locked). Every version here must declare rust-version <= the stable toolchain (1.99.1): cargo-binstall is held at 1.27.0 because 1.28+ requires 1.100. Bump the crate and the toolchain together, never one alone. Transitive versions come from those crate locks and are not separately pinned here.",
+    "cargo-nextest": {
+      "version": "0.9.152"
+    },
+    "cargo-audit": {
+      "version": "0.23.0"
+    },
+    "cargo-deny": {
+      "version": "0.22.3"
+    },
+    "cargo-outdated": {
+      "version": "0.20.0"
+    },
+    "cargo-watch": {
+      "version": "8.5.3"
+    },
+    "cargo-insta": {
+      "version": "1.49.0"
+    },
+    "cargo-expand": {
+      "version": "1.0.130"
+    },
+    "cargo-llvm-cov": {
+      "version": "0.9.4"
+    },
+    "cargo-fuzz": {
+      "version": "0.13.2"
+    },
+    "cargo-zigbuild": {
+      "version": "0.24.1"
+    },
+    "cargo-binstall": {
+      "version": "1.27.0",
+      "note": "1.28.0+ requires rustc 1.100; keep <= the image's stable toolchain"
+    },
+    "cross": {
+      "version": "0.2.5"
+    },
+    "sccache": {
+      "version": "0.21.0"
+    },
+    "bacon": {
+      "version": "3.26.0"
+    },
+    "flamegraph": {
+      "version": "0.6.15"
+    },
+    "mdbook": {
+      "version": "0.5.4"
+    }
+  }
+}

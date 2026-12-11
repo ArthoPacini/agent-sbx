@@ -13,16 +13,26 @@ IMAGES=runpy.run_path(str(ROOT/'lib/pisb_images.py'))
 
 
 class TierTests(unittest.TestCase):
-    def test_three_additive_tiers_plus_minimal_alpine_light(self):
+    def test_additive_tiers_plus_minimal_alpine_light(self):
         tiers=json.loads((ROOT/'layers/tiers.json').read_text())
-        self.assertEqual(set(tiers),{'raw','base','full','light'})
+        self.assertEqual(set(tiers),{'raw','base','full','base-rust','full-rust','light'})
         self.assertEqual(tiers['light']['agents'], ['pi'])
         self.assertEqual(tiers['light']['interfaces'], ['terminal'])
         self.assertFalse(tiers['light']['privateDocker'])
-        self.assertEqual(len({v['image'] for v in tiers.values()}),4)
+        self.assertEqual(len({v['image'] for v in tiers.values()}),6)
         self.assertEqual(tiers['raw']['instructions'],['tools-raw.md'])
         self.assertEqual(tiers['base']['instructions'],['tools-raw.md','tools-base.md'])
         self.assertEqual(tiers['full']['instructions'],['tools-raw.md','tools-base.md','tools-full.md'])
+        self.assertEqual(tiers['base-rust']['instructions'],['tools-raw.md','tools-base.md','tools-rust.md'])
+        self.assertEqual(tiers['full-rust']['instructions'],
+                         ['tools-raw.md','tools-base.md','tools-full.md','tools-rust.md'])
+        # The Rust variants are separate tags; the regular tiers keep their images.
+        self.assertEqual(tiers['base']['image'],'docker.io/local/agent-sbx-base:tools-v6')
+        self.assertEqual(tiers['full']['image'],'docker.io/local/agent-sbx-full:browser-v8')
+        self.assertEqual(tiers['base-rust']['image'],'docker.io/local/agent-sbx-base:rust-v1')
+        self.assertEqual(tiers['full-rust']['image'],'docker.io/local/agent-sbx-full:rust-v1')
+        for tier in ('base-rust','full-rust'):
+            self.assertNotIn('agents',tiers[tier],'Rust variants support both Pi and Claude')
 
     def test_raw_shortcut_handler_preserves_default_provider_and_overrides(self):
         defaults=RUNNER['load_defaults'](ROOT)
@@ -34,7 +44,7 @@ class TierTests(unittest.TestCase):
         self.assertEqual(full['toolset'],'full');self.assertEqual(full['provider'],defaults['provider'])
 
     def test_both_agents_reference_same_image_in_each_tier(self):
-        for tier in ('raw','base','full'):
+        for tier in ('raw','base','full','base-rust','full-rust'):
             pi=RENDERER['render_spec'](ROOT,'pi-commandcode',tier)
             claude=RENDERER['render_spec'](ROOT,'claude',tier)
             self.assertEqual(pi['sandbox']['image'],claude['sandbox']['image'])
@@ -49,9 +59,24 @@ class TierTests(unittest.TestCase):
                      'protobuf-compiler libprotobuf-dev libpq-dev libssl-dev',
                      'rustup-init','nightly-2026-11-01','cargo install diesel_cli','wasm-pack --version'):
             self.assertIn(tool,dockerfile)
+        # The Rust development toolchain is an opt-in layer, never base content.
+        for moved in ('clang llvm lld lldb mold','cargo nextest','zig version','rust-tools-lock.json'):
+            self.assertNotIn(moved,dockerfile)
         for forbidden in ('CI=true','TERM=dumb','NO_COLOR=1','EDITOR=true','PIP_BREAK_SYSTEM_PACKAGES','libreoffice','pandoc'):
             self.assertNotIn(forbidden,dockerfile)
         self.assertIn('FROM ${RAW_IMAGE}',dockerfile)
+
+    def test_rust_layer_is_a_separate_opt_in_recipe(self):
+        dockerfile=(ROOT/'layers/rust/Dockerfile').read_text()
+        self.assertIn('ARG PARENT_IMAGE=',dockerfile)
+        for tool in ('clang llvm lld lldb mold libclang-dev gdb','rustup component add',
+                     'cargo install --locked --target-dir','type=cache,target=/usr/local/cargo/registry',
+                     '/opt/zig','/opt/pisb-rust/rust-tools-lock.json','command -v cargo-zigbuild'):
+            self.assertIn(tool,dockerfile)
+        self.assertNotIn('COPY --chmod=0755 yq',dockerfile,'the Rust layer must not re-stage BASE binaries')
+        self.assertNotIn('UV_IMAGE',dockerfile,'the Rust layer is not a runtime layer')
+        # FULL inherits the layer through BASE_IMAGE; it must not duplicate it.
+        self.assertNotIn('cargo nextest',(ROOT/'layers/full/Dockerfile').read_text())
 
     def test_full_lock_and_venv_wrapper_avoid_system_python_confusion(self):
         dockerfile=(ROOT/'layers/full/Dockerfile').read_text()
@@ -89,7 +114,7 @@ class TierTests(unittest.TestCase):
             'layers/base/Dockerfile','layers/tools-lock.json','layers/tools-lock-v2.json','layers/rust-lock.json',
             'layers/full/Dockerfile','layers/full/requirements.lock','layers/full/python-docs',
             'layers/browser/Dockerfile','layers/browser/requirements.lock','layers/browser/pisb-browser',
-            'layers/browser/puppeteer.json','layers/browser/mmdc-wrapper'})
+            'layers/browser/puppeteer.json','layers/browser/mmdc-wrapper','layers/browser/chrome-lock.json'})
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder)
             for name in IMAGES['recipe_files']('full'):
@@ -131,6 +156,43 @@ class TierTests(unittest.TestCase):
         self.assertEqual(rust['rust']['stable'],'1.99.1')
         self.assertEqual(rust['rust']['nightly'],'2026-11-01')
         self.assertEqual(rust['diesel-cli']['features'],'postgres')
+        # The opt-in Rust layer keeps its own pin file so BASE/FULL recipes stay stable.
+        tools=json.loads((ROOT/'layers/rust-tools-lock.json').read_text())
+        self.assertEqual(len(tools['zig']['sha256']),64)
+        self.assertEqual(tools['zig']['install'],'/opt/zig')
+        for key in ('rust-src','llvm-tools-preview'):
+            self.assertIn(key,tools['components']['stable'])
+            self.assertIn(key,tools['components']['nightly'])
+        self.assertIn('miri',tools['components']['nightly'])
+        self.assertNotIn('miri',tools['components']['stable'])
+        for tool in ('cargo-nextest','cargo-audit','cargo-deny','cargo-outdated','cargo-watch',
+                     'cargo-insta','cargo-expand','cargo-llvm-cov','cargo-fuzz','cargo-zigbuild',
+                     'sccache','bacon','flamegraph','mdbook','cross','cargo-binstall'):
+            self.assertRegex(tools['cargoTools'][tool]['version'],r'^\d+\.\d+\.\d+$')
+        self.assertEqual(tools['cargoTools']['cargo-binstall']['version'],'1.27.0',
+                         'cargo-binstall 1.28+ needs rustc 1.100; the image has 1.99.1')
+        dockerfile=(ROOT/'layers/rust/Dockerfile').read_text()
+        self.assertIn('.cargoTools',dockerfile,'the Dockerfile must install exactly the locked crate versions')
+        # cargo-nextest refuses to build unless installed with --locked, and the
+        # published crate lock is the reproducible choice for every other tool.
+        self.assertIn('cargo install --locked --target-dir',dockerfile)
+        self.assertNotIn('cargo install "${name}" --version',dockerfile,
+                         'cargo tools must be installed --locked, never by bare version')
+        self.assertIn('type=cache,target=/usr/local/cargo/registry',dockerfile,
+                      'the long cargo build must reuse a BuildKit cache across retries')
+        for tool in ('cargo nextest --version','cargo-miri','mold --version','lldb --version','ld.lld --version',
+                     'command -v rust-gdb','command -v rust-lldb','llvm-config --version',
+                     'command -v cargo-zigbuild','command -v cargo-binstall','command -v bacon','command -v cross'):
+            self.assertIn(tool,dockerfile)
+        # These four have no usable --version: cargo-zigbuild parses only
+        # `zigbuild`, cargo-binstall disables clap's version flag, bacon disables
+        # both version and help, and cross prints the version but then continues
+        # into `cargo metadata` (which fails outside a Cargo project). Presence
+        # checks are the correct proof for them.
+        for unsupported in ('cargo zigbuild --version','cargo binstall --version','bacon --version',
+                            'cross --version'):
+            self.assertNotIn(unsupported,dockerfile)
+        self.assertIn('/opt/zig',dockerfile)
 
 
 if __name__=='__main__':unittest.main()

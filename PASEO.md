@@ -5,7 +5,7 @@ explicit exception: Pi terminal only, no Docker/Paseo/Claude. Terminal and Paseo
 use the **same image for a given tier/version**. The launcher selects the
 entrypoint; installing a CLI does not start its daemon or expose a port.
 
-Current tags: RAW `agents-v4`, BASE `tools-v6`, FULL `browser-v7`.
+Current tags: RAW `agents-v4`, BASE `tools-v6`, FULL `browser-v8`, BASE-RUST `rust-v1`, FULL-RUST `rust-v1`.
 Older images and saved OS snapshots are not silently modified.
 
 [Paseo](https://github.com/getpaseo/paseo) is a separate agent-management CLI,

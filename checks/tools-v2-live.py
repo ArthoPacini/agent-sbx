@@ -61,6 +61,24 @@ protoc -I/usr/include -o /tmp/pisb-empty.pb /tmp/pisb-empty.proto
 test -s /tmp/pisb-empty.pb
 printf PISB_TOOLS_V2_OK
 '''
+    rust='''set -e
+clang --version >/dev/null; llvm-config --version >/dev/null
+ld.lld --version >/dev/null; lldb --version >/dev/null; mold --version >/dev/null; gdb --version >/dev/null
+command -v rust-gdb; command -v rust-lldb; zig version >/dev/null
+cargo nextest --version >/dev/null; cargo audit --version >/dev/null; cargo deny --version >/dev/null
+cargo outdated --version >/dev/null; cargo watch --version >/dev/null; cargo insta --version >/dev/null
+cargo expand --version >/dev/null; cargo llvm-cov --version >/dev/null; cargo fuzz --version >/dev/null
+command -v cargo-zigbuild; command -v cargo-binstall; command -v bacon; command -v cross
+sccache --version >/dev/null; flamegraph --version >/dev/null; mdbook --version >/dev/null
+test -x "$(rustc +nightly-2026-11-01 --print sysroot)/bin/cargo-miri"
+test -d "$(rustc --print sysroot)/lib/rustlib/src/rust/library"
+test -x "$(find "$(rustc --print sysroot)/lib/rustlib" -name llvm-cov -type f | head -1)"
+mkdir -p /tmp/pisb-rust/src
+printf '[package]\nname = "pisb-rust"\nversion = "0.0.0"\nedition = "2021"\n' > /tmp/pisb-rust/Cargo.toml
+printf 'fn main() { println!("ok"); }\n' > /tmp/pisb-rust/src/main.rs
+(cd /tmp/pisb-rust && cargo build --offline --quiet && cargo nextest --version >/dev/null)
+printf PISB_TOOLS_V2_OK
+'''
     full='''set -e
 typst --version >/dev/null; mutool -v >/dev/null 2>&1; htmlq --version >/dev/null
 tesseract --list-langs 2>/dev/null | grep -qx osd
@@ -69,9 +87,7 @@ mmdc -i /tmp/pisb.mmd -o /tmp/pisb.svg >/dev/null 2>&1
 test -s /tmp/pisb.svg
 printf PISB_TOOLS_V2_OK
 '''
-    results=[check('base',base,'tools-v2-base-audit'),check('full',full,'tools-v3-full-audit')]
+    results=[check('base',base,'tools-v2-base-audit'),check('base-rust',rust,'tools-v3-base-rust-audit'),
+             check('full',full,'tools-v3-full-audit')]
     report={'result':'PASS','tests':results,'realModelCalls':0}
     (ROOT/'.run/checks/tools-v2-live.json').write_text(json.dumps(report,indent=2)+'\n');print(json.dumps(report,indent=2))
-
-
-if __name__=='__main__':main()

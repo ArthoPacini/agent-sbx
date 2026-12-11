@@ -1,4 +1,4 @@
-# Architecture — three cumulative tool tiers, independent agents/providers
+# Architecture — cumulative tool tiers (plus opt-in Rust variants), independent agents/providers
 
 ## Implemented and verified
 
@@ -22,9 +22,9 @@ credential proxies or nested Docker. Only the selected native profile is mounted
 RW. Real profiles were not tested; fixture write-through, UID, caches, extensions,
 and both FULL browser/document stacks passed. See DOCKER.md and UPDATES.md.
 
-## One physical image per tier (three standard plus Alpine LIGHT)
+## One physical image per tier (three standard, two optional Rust variants, plus Alpine LIGHT)
 
-Current registry layers/tiers.json: raw local/agent-sbx-raw:agents-v4, base local/agent-sbx-base:tools-v6 (default), full local/agent-sbx-full:browser-v7, and Pi-only light local/agent-sbx-light:alpine-v1. Standard tiers share the same model/agent binaries and auth; LIGHT omits Claude/Paseo/private Docker while keeping sbx's host-managed credential architecture. The final tags package preserved tool foundations plus one shared linked Paseo dependency layer; toolsets are cumulative in content, without rebuilding a new literal FROM chain.
+Current registry layers/tiers.json: raw local/agent-sbx-raw:agents-v4, base local/agent-sbx-base:tools-v6 (default), full local/agent-sbx-full:browser-v8, the opt-in base-rust local/agent-sbx-base:rust-v1 and full-rust local/agent-sbx-full:rust-v1, and Pi-only light local/agent-sbx-light:alpine-v1. Standard tiers share the same model/agent binaries and auth; BASE-RUST/FULL-RUST add only the Rust/LLVM development layer (`layers/rust/Dockerfile`, pinned by `layers/rust-tools-lock.json`); LIGHT omits Claude/Paseo/private Docker while keeping sbx's host-managed credential architecture. The final tags package preserved tool foundations plus one shared linked Paseo dependency layer; toolsets are cumulative in content, without rebuilding a new literal FROM chain.
 
 Docker and sbx stores are independent. Skipping a Docker rebuild must not skip a missing sbx import. `--build-only` intentionally leaves sbx unchanged; historical snapshots are restored exactly, never reconstructed/relabelled from audit metadata. Tags are cache keys, not recipes: `lib/pisb_images.py` digests each tier's recipe files, `layers/recipe-lock.json` records which digest each tag shipped, and `checks/test_tiers.py` rejects reusing a tag after a recipe change (the bundled `gh` release bumped every runtime tag for exactly that reason). The following original shared image is historical foundation provenance:
 
@@ -46,7 +46,7 @@ Installed binaries belong in images; NON-secret defaults and instructions are re
 
 ## Runtime interfaces
 
-Current additional selectors: `pisb --tools raw`, `pisb` (base), `pisb --tools full` (docs/ocr aliases). Approved Stow functions pisbr/raw, pisb/base and pisbf/full are installed; repo raw/full executables available too. Tool guidance is COMMON -> RAW -> optional BASE -> optional FULL -> AGENT. Full format/OCR/media fixture and both-agent tier proofs passed.
+Current additional selectors: `pisb --tools raw`, `pisb` (base), `pisb --tools full` (docs/ocr alias), and the opt-in `pisb --tools base-rust` / `--tools full-rust` Rust development variants. Approved Stow functions pisbr/raw, pisb/base and pisbf/full are installed; repo raw/full executables available too. Tool guidance is COMMON -> RAW -> optional BASE -> optional FULL -> AGENT. Full format/OCR/media fixture and both-agent tier proofs passed.
 
 ```sh
 pisb                              # Pi / CommandCode / base

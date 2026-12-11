@@ -21,7 +21,7 @@ Step 6 of `pisbl` reads live sbx inventory for the selected tier:
 - **OS refresh — cached in sbx**: at most the newest saved refresh is shown, and
   only while that exact tag is currently present. Older refreshes stay in the
   cache but are not repeated in the picker.
-- **NEW OS refresh — apt-refresh a fresh image**: always offered for RAW/BASE/FULL,
+- **NEW OS refresh — apt-refresh a fresh image**: always offered for RAW/BASE/FULL (BASE-RUST/FULL-RUST are pinned-only),
   even when no refresh is cached. Selecting it is the explicit consent. If the
   pinned parent is absent from Docker, it is built first; pins and old images
   remain untouched.
@@ -31,7 +31,7 @@ action, and the NEW refresh path. It does not display deleted refreshes as
 cached or silently repopulate the cache. Backend/login failures are reported as
 unknown/error, not misrepresented as cached or empty.
 
-RAW/BASE/FULL use the same current tier images for terminal and Paseo. Paseo is
+RAW/BASE/FULL and their BASE-RUST/FULL-RUST variants use the same current tier images for terminal and Paseo. Paseo is
 installed but only started/published when selected. Alpine LIGHT is Pi terminal
 only, without Docker/Paseo/Claude, and has no APT-refresh action. Legacy refreshes without Paseo are terminal-only;
 new refreshes inherit the bundled binary and record its version.
@@ -92,10 +92,12 @@ secret access, or global policy change is performed by recovery.
 | --- | --- | --- |
 | RAW | `docker.io/local/agent-sbx-raw:agents-v4` | last measured 5.89 GB (pre-`gh`) |
 | BASE | `docker.io/local/agent-sbx-base:tools-v6` | last measured 6.38 GB (before `gh` and Rust toolchains) |
-| FULL | `docker.io/local/agent-sbx-full:browser-v7` | last measured 10.89 GB (before `gh` and Rust toolchains) |
+| BASE-RUST | `docker.io/local/agent-sbx-base:rust-v1` | BASE plus the Rust/LLVM dev layer; re-measure |
+| FULL | `docker.io/local/agent-sbx-full:browser-v8` | last measured 10.89 GB (before `gh`, Rust toolchains and Google Chrome Stable) |
+| FULL-RUST | `docker.io/local/agent-sbx-full:rust-v1` | FULL plus the same Rust/LLVM dev layer; re-measure |
 | LIGHT | `docker.io/local/agent-sbx-light:alpine-v1` | Alpine/Pi terminal only |
 
-The three runtime images share a linked Paseo dependency layer. Older foundation
+The five runtime images share a linked Paseo dependency layer. Older foundation
 images and historical tags are preserved, not overwritten or pruned. Logical
 image sizes should not be summed as if every layer were physically duplicated.
 See [PASEO.md](PASEO.md) for the npm lock and known dependency advisories.

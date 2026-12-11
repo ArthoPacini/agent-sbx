@@ -39,16 +39,18 @@ Disposable Docker Sandboxes for coding agents. One project is shared with the gu
 | --- | --- | --- | --- |
 | RAW | `pisbr` | `agent-sbx-raw:agents-v4` | Agents, private Docker, baseline tools |
 | BASE | `pisb` | `agent-sbx-base:tools-v6` | Raw plus small coding utilities |
-| FULL | `pisbf` | `agent-sbx-full:browser-v7` | Base plus documents, OCR, media, browser |
+| BASE-RUST | `pisb --tools base-rust` | `agent-sbx-base:rust-v1` | BASE plus the Rust/LLVM development toolchain |
+| FULL | `pisbf` | `agent-sbx-full:browser-v8` | Base plus documents, OCR, media, browser |
+| FULL-RUST | `pisb --tools full-rust` | `agent-sbx-full:rust-v1` | FULL plus the Rust/LLVM development toolchain |
 | LIGHT | `pisb --tools light` | `agent-sbx-light:alpine-v1` | Alpine; Pi terminal only, **no Docker/Paseo/Claude** |
 
-Both harnesses work on RAW/BASE/FULL (LIGHT is Pi-only):
+Both harnesses work on every tier except LIGHT (LIGHT is Pi-only):
 
 - Pi — providers (CommandCode, OpenRouter, direct DeepSeek API, legacy OpenAI
   Codex login) are configured inside Pi and are not separate launcher choices
 - Native Claude Code with a Claude subscription
 
-RAW/BASE/FULL share each tier image between agents/interfaces, with Paseo installed but only started when selected. LIGHT is a smaller, separate terminal-only Alpine preset. Pi and Claude receive identical environment instructions; only `AGENTS.md` versus `CLAUDE.md` differs.
+RAW/BASE/FULL (and their BASE-RUST/FULL-RUST variants) share each tier image between agents/interfaces, with Paseo installed but only started when selected. LIGHT is a smaller, separate terminal-only Alpine preset. Pi and Claude receive identical environment instructions; only `AGENTS.md` versus `CLAUDE.md` differs.
 
 ## Requirements
 
@@ -79,7 +81,7 @@ pisb-build --dry-run --target all
 pisb-build --target all --yes
 ```
 
-The first build is network-heavy and downloads several GB. Existing Docker builds are skipped, but missing sbx images are still imported. `--target raw`, `base`, or `full` selects a complete tier; `browser` aliases FULL. RAW/BASE/FULL include pinned Paseo; LIGHT does not. No host npm install is needed. See [IMAGES.md](IMAGES.md) for cache recovery and build-only/import-only options.
+The first build is network-heavy and downloads several GB. Existing Docker builds are skipped, but missing sbx images are still imported. `--target raw`, `base`, `full`, `base-rust` or `full-rust` selects a complete tier; `browser` aliases FULL. RAW/BASE/FULL include pinned Paseo; LIGHT does not. No host npm install is needed. See [IMAGES.md](IMAGES.md) for cache recovery and build-only/import-only options.
 
 If `~/.local/bin` is not on `PATH`, add it to your shell profile:
 
@@ -325,7 +327,7 @@ Purge preserves the source checkout, project `.pisb` sessions, unlisted secrets/
 - Images are cached. Guests do not auto-update. `pisbl` can build an explicit OS refresh.
 - No host `~/.pi`/`~/.claude` mount, guest `/login`, Docker socket, or SSH config mount.
 - No LibreOffice, Office-to-PDF rendering, spreadsheet recalculation, TeX, cloud CLIs, or large speech models.
-- FULL browser uses headless Chromium/Playwright and Mermaid. TLS verification stays on.
+- FULL browser ships headless Google Chrome Stable and Playwright Chromium/Playwright plus Mermaid; CDP extensions such as pi-browser-use need that real Chrome. TLS verification stays on.
 - Project-local sessions are the current design; host-mounted XDG sessions would need a v3 kit migration.
 - Extra workspaces and host mounts are rejected. Only one project is shared.
 

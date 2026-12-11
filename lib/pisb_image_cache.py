@@ -77,8 +77,10 @@ def menu(root, tier, interface='terminal', rows=None, docker_check=None):
         if isinstance(pi,str) and pi and all(c in '0123456789.' for c in pi):legacy+=' [Pi '+pi+']'
         result.append({**row, 'action': 'launch', 'status': 'cached',
                        'label': 'OS refresh — cached in sbx ' + str(row.get('created', '')) + ' / ' + row['id'][:8] + legacy})
-    if tier != 'light':
+    if tier in {'raw','base','full'}:
         # Always offer a fresh build path; selecting it is the explicit consent.
+        # BASE-RUST/FULL-RUST have no OS-refresh path yet (their extra layer is
+        # part of the pinned recipe), so they stay pinned-only.
         fresh = ('build the pinned base first' if not in_docker else 'keeps application pins and old cache')
         result.append({'id': 'update', 'action': 'update', 'status': 'new',
                        'label': 'NEW OS refresh — apt-refresh a fresh image; ' + fresh})

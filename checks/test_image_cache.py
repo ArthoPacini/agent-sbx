@@ -130,7 +130,7 @@ class ImageCacheTests(unittest.TestCase):
         with temporary, patch.dict(BUILD['build'].__globals__, {'ROOT': root, 'exists': lambda tag: True,
              'CACHE': cache, 'run': Mock(side_effect=AssertionError('No builds needed'))}), contextlib.redirect_stdout(io.StringIO()):
             result = BUILD['build']('all')
-            expected = [IMAGES['resolve'](root, tier)['image'] for tier in ('raw', 'base', 'full')]
+            expected = [IMAGES['resolve'](root, tier)['image'] for tier in BUILD['TARGETS']]
             self.assertEqual(result['imports'], expected)
             self.assertTrue(all(not needed for needed in result['build'].values()))
             importer.assert_called_once_with(root, expected, False)
@@ -145,7 +145,7 @@ class ImageCacheTests(unittest.TestCase):
                  contextlib.redirect_stdout(io.StringIO()):
                 result = BUILD['build']('all')
             self.assertNotIn(raw, result['imports'])
-            self.assertEqual(len(result['imports']), 2)
+            self.assertEqual(len(result['imports']), len(BUILD['TARGETS']) - 1)
 
     def test_local_import_permission_cannot_escalate_to_a_build_if_docker_image_disappears(self):
         replacements = {'inventory': lambda: [], 'docker_exists': lambda image: False}
@@ -154,7 +154,7 @@ class ImageCacheTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'no download started'):
                 CACHE['provision'](ROOT, 'base', allow_build=False)
 
-    def test_common_packaging_builds_three_new_tags_without_replacing_foundations(self):
+    def test_common_packaging_builds_one_new_tag_per_tier_without_replacing_foundations(self):
         temporary, root, _ = self.fixture()
         execute = Mock()
         foundations = set(BUILD['FOUNDATIONS'].values())
@@ -163,9 +163,11 @@ class ImageCacheTests(unittest.TestCase):
              contextlib.redirect_stdout(io.StringIO()):
             result = BUILD['build']('all', build_only=True)
             commands = [call.args[0] for call in execute.call_args_list]
-            self.assertEqual(len(commands), 3)
-            for command in commands:
-                self.assertTrue(command[-1].endswith('/runtime-release'))
+            # Two Rust-layer builds (BASE-RUST, FULL-RUST) plus one runtime layer per tier.
+            self.assertEqual(len(commands), 2 + len(BUILD['TARGETS']))
+            runtime=[c for c in commands if c[-1].endswith('/runtime-release')]
+            self.assertEqual(len(runtime), len(BUILD['TARGETS']))
+            for command in runtime:
                 release=json.loads((root/'config/runtime-lock.json').read_text())
                 self.assertIn('NODE_IMAGE=' + release['nodeDebian'], command)
                 self.assertIn('UV_IMAGE=' + release['uvImage'], command)
@@ -178,7 +180,7 @@ class ImageCacheTests(unittest.TestCase):
              contextlib.redirect_stdout(io.StringIO()):
             result = BUILD['build']('full', build_only=True)
             self.assertEqual(result['selected'], [IMAGES['resolve'](root, 'full')['image']])
-            self.assertTrue(result['selected'][0].endswith(':browser-v7'))
+            self.assertTrue(result['selected'][0].endswith(':browser-v8'))
 
     def test_full_can_reuse_its_existing_foundation_without_rebuilding_intermediates(self):
         temporary, root, _ = self.fixture()
@@ -191,6 +193,36 @@ class ImageCacheTests(unittest.TestCase):
             BUILD['build']('full', build_only=True)
         self.assertEqual(execute.call_count, 1)
         self.assertIn('BASE_IMAGE=' + BUILD['FOUNDATIONS']['browser'], execute.call_args.args[0])
+
+    def test_base_rust_layers_the_rust_recipe_on_the_base_foundation(self):
+        temporary, root, _ = self.fixture()
+        available = {tag for tag in BUILD['FOUNDATIONS'].values() if 'rust' not in tag}
+        execute = Mock()
+        with temporary, patch.dict(BUILD['build'].__globals__, {'ROOT': root, 'exists': lambda tag: tag in available,
+             'run': execute, 'stage_base': Mock(side_effect=AssertionError('BASE foundation already exists')),
+             'stage_rust': Mock()}), contextlib.redirect_stdout(io.StringIO()):
+            result = BUILD['build']('base-rust', build_only=True)
+        rust=[call.args[0] for call in execute.call_args_list]
+        self.assertEqual(len(rust), 2, 'one Rust layer build plus one runtime build')
+        layer=next(c for c in rust if not c[-1].endswith('/runtime-release'))
+        self.assertEqual(layer[layer.index('-t') + 1], BUILD['FOUNDATIONS']['base-rust'])
+        self.assertIn('PARENT_IMAGE=' + BUILD['FOUNDATIONS']['base'], layer)
+        runtime=next(c for c in rust if c[-1].endswith('/runtime-release'))
+        self.assertIn('BASE_IMAGE=' + BUILD['FOUNDATIONS']['base-rust'], runtime)
+        self.assertEqual(result['selected'], [IMAGES['resolve'](root, 'base-rust')['image']])
+
+    def test_full_rust_reuses_its_rust_foundation(self):
+        temporary, root, _ = self.fixture()
+        available = {BUILD['FOUNDATIONS']['raw'], BUILD['FOUNDATIONS']['browser'],
+                     BUILD['FOUNDATIONS']['full-rust']}
+        execute = Mock()
+        with temporary, patch.dict(BUILD['build'].__globals__, {'ROOT': root, 'exists': lambda tag: tag in available,
+             'run': execute, 'stage_rust': Mock(side_effect=AssertionError('Rust foundation already exists')),
+             'stage_base': Mock(side_effect=AssertionError('No ancestor rebuild'))}), \
+             contextlib.redirect_stdout(io.StringIO()):
+            BUILD['build']('full-rust', build_only=True)
+        self.assertEqual(execute.call_count, 1)
+        self.assertIn('BASE_IMAGE=' + BUILD['FOUNDATIONS']['full-rust'], execute.call_args.args[0])
 
     def test_common_recipe_never_autostarts_paseo(self):
         recipe = (ROOT / 'layers/paseo/Dockerfile').read_text()

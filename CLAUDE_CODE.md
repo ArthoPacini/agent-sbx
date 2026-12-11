@@ -1,6 +1,6 @@
 # Native Claude Code — VERIFIED and enabled
 
-**Current tiers:** `--tools raw|base|full`, default base; docs/ocr aliases full. Each tier supports BOTH agents and identical native auth. Examples below still apply; current image registry/sizes/tools are in layers/README.md. Original shared image described in provenance is now the RAW foundation, with utilities/documents layered above.
+**Current tiers:** `--tools raw|base|full`, default base; docs/ocr alias full; `--tools base-rust|full-rust` add the opt-in Rust/LLVM development layer. Each tier supports BOTH agents and identical native auth. Examples below still apply; current image registry/sizes/tools are in layers/README.md. Original shared image described in provenance is now the RAW foundation, with utilities/documents layered above.
 
 ## Use now
 

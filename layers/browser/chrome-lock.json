@@ -1,0 +1,18 @@
+{
+  "package": "google-chrome-stable",
+  "version": "159.0.8154.58-1",
+  "architecture": "arm64",
+  "platform": "linux/arm64",
+  "url": "https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/google-chrome-stable_159.0.8154.58-1_arm64.deb",
+  "sha256": "389039a64fe60c60471237676876d146d13d8ff2dc1045bc3beb598ea2b3626e",
+  "downloadBytes": 141612004,
+  "executable": "/usr/bin/google-chrome-stable",
+  "chromiumAlias": "/usr/bin/chromium",
+  "candidatesServed": [
+    "/usr/bin/google-chrome-stable",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium"
+  ],
+  "verified": "2026-12-09",
+  "note": "Official Google Chrome Stable deb, versioned URL + SHA256 pinned; the build verifies the checksum before installing. Chrome DevTools/CDP is what pi-browser-use (chrome-devtools-mcp) needs; Firefox/Edge are not used by it."
+}

@@ -18,20 +18,27 @@ RECIPE_FILES={
            'layers/paseo/Dockerfile','layers/paseo/package.json','layers/paseo/package-lock.json',
            'flavors/pi-tools/Dockerfile','flavors/pi-commandcode/Dockerfile',
            'flavors/base/Dockerfile','flavors/base/claude-lock.json'),
+    # rust-lock.json stays a BASE input: stage_base reads it for the rustup-init
+    # and wasm-pack URLs/hashes that layers/base/Dockerfile installs. The opt-in
+    # Rust development layer uses rust-tools-lock.json instead, so bumping a Rust
+    # dev tool never invalidates the BASE/FULL tags.
     'base':('layers/base/Dockerfile','layers/tools-lock.json','layers/tools-lock-v2.json','layers/rust-lock.json'),
+    'rust':('layers/rust/Dockerfile','layers/rust-tools-lock.json'),
     'full':('layers/full/Dockerfile','layers/full/requirements.lock','layers/full/python-docs',
             'layers/browser/Dockerfile','layers/browser/requirements.lock','layers/browser/pisb-browser',
-            'layers/browser/puppeteer.json','layers/browser/mmdc-wrapper'),
+            'layers/browser/puppeteer.json','layers/browser/mmdc-wrapper','layers/browser/chrome-lock.json'),
     'light':('layers/light/Dockerfile','config/runtime-lock.json'),
 }
 
 
 def recipe_files(tier):
-    """Cumulative recipe inputs for a tier (LIGHT shares no parent layer)."""
+    """Cumulative recipe inputs for a tier (BASE-RUST/FULL-RUST add the Rust layer)."""
     if tier=='light':return RECIPE_FILES['light']
     if tier=='raw':return RECIPE_FILES['raw']
     if tier=='base':return RECIPE_FILES['raw']+RECIPE_FILES['base']
+    if tier=='base-rust':return RECIPE_FILES['raw']+RECIPE_FILES['base']+RECIPE_FILES['rust']
     if tier=='full':return RECIPE_FILES['raw']+RECIPE_FILES['base']+RECIPE_FILES['full']
+    if tier=='full-rust':return RECIPE_FILES['raw']+RECIPE_FILES['base']+RECIPE_FILES['full']+RECIPE_FILES['rust']
     raise ValueError('Unknown image tier')
 
 
@@ -54,7 +61,7 @@ def recipe_ledger(root):
     return data['tags']
 
 
-def verify_pinned_tags(root,tiers=('raw','base','full','light')):
+def verify_pinned_tags(root,tiers=('raw','base','full','base-rust','full-rust','light')):
     """Refuse to build/refresh a tag whose registered recipe content changed."""
     ledger=recipe_ledger(root)
     if not ledger:return []
@@ -86,7 +93,7 @@ def history(root):
 
 
 def resolve(root,tier,version='pinned'):
-    if tier not in {'raw','base','full','light'}:raise ValueError('Unknown image tier')
+    if tier not in {'raw','base','full','base-rust','full-rust','light'}:raise ValueError('Unknown image tier')
     if version=='pinned':
         entry=json.loads((Path(root)/'layers/tiers.json').read_text())[tier]
         return {**entry,'id':'pinned','tier':tier,'label':'Pinned image'}
